@@ -24,6 +24,63 @@ local fontSize = 16
 
 local animationDuration = 0.1
 
+-- Приоритет кнопки в списке подсказок.
+-- Меньшее число оказывается ниже. Порядок снизу вверх повторяет геймпад,
+-- на одной высоте правая сторона раньше левой.
+local gamepadButtonPriority = {
+    -- Правый стик в самом низу, затем его направления: вниз, вправо, влево, вверх
+    PADRSTICK = 10,
+    PADRSTICKDOWN = 11,
+    PADRSTICKRIGHT = 12,
+    PADRSTICKLEFT = 13,
+    PADRSTICKUP = 14,
+
+    -- Левый стик выше правого
+    PADLSTICK = 20,
+    PADLSTICKDOWN = 21,
+    PADLSTICKRIGHT = 22,
+    PADLSTICKLEFT = 23,
+    PADLSTICKUP = 24,
+
+    -- Лицевые кнопки целиком ниже крестовины: крест, круг, квадрат, треугольник
+    PAD1 = 30,
+    PAD2 = 31,
+    PAD3 = 32,
+    PAD4 = 33,
+
+    -- Крестовина: вниз, вправо, влево, совместное влево-вправо, вверх
+    PADDDOWN = 40,
+    PADDRIGHT = 41,
+    PADDLEFT = 42,
+    PADDLEFTRIGHT = 43,
+    PADDUP = 44,
+
+    -- Сенсорная панель: правая часть, затем левая
+    PAD6 = 50,
+    PADBACK = 51,
+
+    -- Плечевые кнопки: правая, затем левая
+    PADRSHOULDER = 60,
+    PADLSHOULDER = 61,
+
+    -- Куркеи: правый, затем левый
+    PADRTRIGGER = 70,
+    PADLTRIGGER = 71,
+
+    -- Задние лепестки и редкие кнопки выше курков
+    PADPADDLE1 = 80,
+    PADPADDLE2 = 81,
+    PADPADDLE3 = 82,
+    PADPADDLE4 = 83,
+    PAD5 = 84,
+    PADFORWARD = 85,
+    PADSYSTEM = 86,
+    PADSOCIAL = 87,
+}
+
+-- Кнопки без записи в справочнике уходят наверх списка
+local unknownButtonPriority = 1000
+
 -- Верхний цвет вертикального градиента иконок
 local iconGradientTop = CreateColor(0xF3 / 255, 0xE8 / 255, 0xA1 / 255, 1)
 -- Нижний цвет вертикального градиента иконок
@@ -86,6 +143,30 @@ local function CanShowKeyBinding(binding)
     end
 
     return HasUsableTexture(ConsoleMenu.Textures[mainKey])
+end
+
+-- Ставит подсказки снизу вверх по положению кнопок на геймпаде.
+-- Сочетание с модификатором считается по основной кнопке.
+-- Строка без текстуры уходит выше любой видимой, чтобы не занимать её место.
+local function SortKeyItems(items)
+    local order = {}
+    local priority = {}
+    for index, item in ipairs(items) do
+        order[item] = index
+        local mainKey = ConsoleMenu:ParseBindingKey(item.binding)
+        local buttonPriority = (mainKey and gamepadButtonPriority[string.upper(mainKey)]) or unknownButtonPriority
+        if not CanShowKeyBinding(item.binding) then
+            buttonPriority = unknownButtonPriority + 1
+        end
+        priority[item] = buttonPriority
+    end
+
+    table.sort(items, function(left, right)
+        if priority[left] == priority[right] then
+            return order[left] < order[right]
+        end
+        return priority[left] < priority[right]
+    end)
 end
 
 -- Возвращает контейнер списка подсказок, если он уже создан
@@ -201,7 +282,7 @@ function ConsoleMenu:UpdateKeysFrame()
             return
         end
 
-        -- Убираем строки без текстуры и сдвигаем остальные к началу
+        -- Убираем строки без текстуры и выстраиваем оставшиеся снизу вверх по геймпаду
         local compactedItems = {}
         for i = 1, maxItemsCount do
             local item = keysFrame.Items[i]
@@ -209,6 +290,8 @@ function ConsoleMenu:UpdateKeysFrame()
                 table.insert(compactedItems, item)
             end
         end
+
+        SortKeyItems(compactedItems)
 
         for i = 1, maxItemsCount do
             keysFrame.Items[i] = compactedItems[i]
@@ -296,12 +379,19 @@ function ConsoleMenu:AddKeysFrameItem(binding, title, stackCount)
         end
     end
 
-    -- Для подтверждения на первой кнопке вытесняем последнюю подсказку
-    if binding == "PAD1" and not ConsoleMenu:CheckKeysFrameItem("PAD1") then
-        for i = maxItemsCount, 2, -1 do
-            keysFrame.Items[i] = keysFrame.Items[i - 1]
+    -- Список полон: оставляем пять подсказок, которые окажутся ниже остальных
+    local candidates = {}
+    for i = 1, maxItemsCount do
+        candidates[i] = keysFrame.Items[i]
+    end
+    candidates[maxItemsCount + 1] = item
+
+    SortKeyItems(candidates)
+
+    if candidates[maxItemsCount + 1] ~= item then
+        for i = 1, maxItemsCount do
+            keysFrame.Items[i] = candidates[i]
         end
-        keysFrame.Items[1] = item
     end
 end
 
