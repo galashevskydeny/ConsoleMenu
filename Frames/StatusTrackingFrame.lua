@@ -22,11 +22,10 @@ local function TopOffset()
     return offset
 end
 
--- Прячет или возвращает полосу навигации на время индикатора опыта.
-local function SetCompassProgressHidden(hidden)
-    local compass = ConsoleMenu.Compass
-    if compass and compass.SetProgressHidden then
-        compass:SetProgressHidden(hidden)
+-- Сообщает, что строка опыта или статуса ещё занимает место полосы навигации.
+local function SetStatusLineOccupying(occupying)
+    if ConsoleMenu.SetStatusLineOccupying then
+        ConsoleMenu:SetStatusLineOccupying(occupying)
     end
 end
 
@@ -54,7 +53,7 @@ local function GetNotifications()
     return frame.Notifications
 end
 
--- Отменяет отложенное появление компаса, если снова показана строка статуса.
+-- Отменяет отложенное освобождение места полосы навигации.
 local function CancelCompassRestore()
     if compassRestoreTimer then
         compassRestoreTimer:Cancel()
@@ -62,7 +61,7 @@ local function CancelCompassRestore()
     end
 end
 
--- Возвращает компас после исчезновения строки статуса и короткой паузы.
+-- Освобождает место полосы навигации после исчезновения строки и короткой паузы.
 local function ScheduleCompassRestore()
     CancelCompassRestore()
     compassRestoreTimer = C_Timer.NewTimer(animationDuration + delay, function()
@@ -74,7 +73,7 @@ local function ScheduleCompassRestore()
         if currentNotification then
             return
         end
-        SetCompassProgressHidden(false)
+        SetStatusLineOccupying(false)
     end)
 end
 
@@ -266,7 +265,7 @@ local function HideForCombat()
     end
 
     HideStatusTrackingNow()
-    SetCompassProgressHidden(false)
+    SetStatusLineOccupying(false)
 end
 
 -- Показывает следующее изменение полосы, если игрок не в бою.
@@ -293,7 +292,7 @@ local function StatusTrackingFrameUpdate()
         ConsoleMenu:AnimatedShow(ConsoleMenuFrame.StatusTrackingFrame)
         AnimateNotificationProgress(notification)
         CancelCompassRestore()
-        SetCompassProgressHidden(true)
+        SetStatusLineOccupying(true)
 
         local token = pendingShowToken
         notificationUpdateTimer = C_Timer.NewTimer(duration, function()
@@ -306,7 +305,7 @@ local function StatusTrackingFrameUpdate()
             ConsoleMenu:AnimatedHide(ConsoleMenuFrame.StatusTrackingFrame)
             local notifications = GetNotifications()
             if not notifications or #notifications == 0 then
-                -- Компас проявится после исчезновения строки и паузы.
+                -- Место полосы освободится после исчезновения строки и паузы.
                 ScheduleCompassRestore()
             end
             -- Ждем окончания анимации исчезновения перед проверкой следующего уведомления

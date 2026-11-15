@@ -54,6 +54,36 @@ local function IsEncounterTimelineShown()
     return EncounterTimeline and EncounterTimeline:IsShown()
 end
 
+-- Возвращает истину, пока персонаж находится в жилищном районе.
+local function IsInHousingNeighborhood()
+    return C_Housing
+        and C_Housing.IsOnNeighborhoodMap
+        and C_Housing.IsOnNeighborhoodMap()
+        and true
+        or false
+end
+
+-- Возвращает истину, пока персонаж на участке или внутри дома.
+local function IsInsideHouseOrPlot(contextData)
+    local housing = contextData and contextData.housing
+    return housing and (housing.IsInsidePlot or housing.IsInsideHouse) and true or false
+end
+
+-- Возвращает истину, если вне боя есть цель для атаки и персонаж не в доме и не в жилищном районе.
+local function IsPreparingForCombat(contextData)
+    if not contextData or IsInHousingNeighborhood() or IsInsideHouseOrPlot(contextData) then
+        return false
+    end
+
+    if contextData.inCombat ~= false or contextData.mount ~= 0 or contextData.vehicle ~= false then
+        return false
+    end
+
+    local target = contextData.target or {}
+    local softenemy = contextData.softenemy or {}
+    return softenemy.canAttack == true or target.canAttack == true
+end
+
 -- Останавливает таймер проверки обычного полёта.
 local function StopFlyingTicker()
     if flyingTicker then
@@ -316,19 +346,10 @@ function ConsoleMenu:HasWindows()
     return false
 end
 
--- Возвращает имя текущего режима персонажа.
-function ConsoleMenu:GetPlayerContext()
-    local contextData = GetPlayerContextData()
+-- Возвращает режим персонажа без учёта открытых окон.
+local function ResolvePlayerContext(contextData)
     if not contextData then
         return "exploring"
-    end
-
-    local target = contextData.target or {}
-    local softenemy = contextData.softenemy or {}
-    local housing = contextData.housing or {}
-
-    if self:HasWindows() then
-        return "window"
     end
 
     if contextData.alive == false then
@@ -342,11 +363,7 @@ function ConsoleMenu:GetPlayerContext()
         return "combat"
     end
 
-    if contextData.inCombat == false
-        and contextData.mount == 0
-        and contextData.vehicle == false
-        and (softenemy.canAttack == true or target.canAttack == true)
-    then
+    if IsPreparingForCombat(contextData) then
         return "precombat"
     end
 
@@ -354,11 +371,25 @@ function ConsoleMenu:GetPlayerContext()
         return "mount"
     end
 
-    if housing.IsInsidePlot or housing.IsInsideHouse then
+    if IsInsideHouseOrPlot(contextData) then
         return "housing"
     end
 
     return "exploring"
+end
+
+-- Возвращает имя текущего режима персонажа.
+function ConsoleMenu:GetPlayerContext()
+    local contextData = GetPlayerContextData()
+    if not contextData then
+        return "exploring"
+    end
+
+    if self:HasWindows() then
+        return "window"
+    end
+
+    return ResolvePlayerContext(contextData)
 end
 
 -- Переключает страницу панели действий под текущий режим.
@@ -377,7 +408,6 @@ local function SwitchActionBarPage()
     end
 
     local target = contextData.target or {}
-    local softenemy = contextData.softenemy or {}
     local softfriend = contextData.softfriend or {}
 
     if contextData.inCombat == true and contextData.vehicle == false then
@@ -385,11 +415,7 @@ local function SwitchActionBarPage()
         if currentPage ~= 1 and currentPage ~= 2 then
             SetActionBarPageIfNeeded(1)
         end
-    elseif contextData.inCombat == false
-        and contextData.mount == 0
-        and contextData.vehicle == false
-        and (softenemy.canAttack == true or target.canAttack == true)
-    then
+    elseif IsPreparingForCombat(contextData) then
         local currentPage = C_ActionBar.GetActionBarPage()
         if currentPage ~= 1 and currentPage ~= 2 then
             SetActionBarPageIfNeeded(1)
@@ -487,9 +513,6 @@ local function ApplyWindowKeys(contextData)
         end
 
         ConsoleMenu:HideChatFrame()
-        if ConsoleMenu.Compass then
-            ConsoleMenu.Compass:SetContextHidden(true)
-        end
     elseif interactionType and window[interactionType.Merchant] then
         C_Timer.After(0.1, function()
             local current = GetPlayerContextData()
@@ -504,9 +527,6 @@ local function ApplyWindowKeys(contextData)
 
         ConsoleMenu:PlayFadeOut(ObjectiveTrackerFrame)
         ConsoleMenu:AnimatedHide(Minimap)
-        if ConsoleMenu.Compass then
-            ConsoleMenu.Compass:SetContextHidden(true)
-        end
     elseif window["fasttravel"] then
         ConsoleMenu:AddKeysFrameItem("PAD2", "Выйти")
         ConsoleMenu:AddKeysFrameItem("PAD1", "Выбрать")
@@ -640,6 +660,78 @@ local function ApplyStickOverrideKeys()
     end
 end
 
+-- Возвращает истину, если открыт диалог или торговец и полосу навигации надо скрыть.
+local function WindowHidesCompass(contextData)
+    local window = contextData and contextData.window
+    local interactionType = Enum and Enum.PlayerInteractionType
+    if not window or not interactionType then
+        return false
+    end
+
+    local dialogOpen = window[interactionType.Gossip]
+        or window[interactionType.QuestGiver]
+        or window[interactionType.Merchant]
+    return dialogOpen and true or false
+end
+
+-- Битва питомцев и интерфейс транспорта скрывают полосу и требуют забыть собранные точки.
+local function GameResetsCompass()
+    local petBattle = C_PetBattles and C_PetBattles.IsInBattle and C_PetBattles.IsInBattle()
+    local vehicleUi = UnitHasVehicleUI and UnitHasVehicleUI("player")
+    return petBattle or vehicleUi or false
+end
+
+-- Применяет видимость полосы по текущему режиму. Вызывается при каждом перестроении, а не только при смене режима.
+local function SyncCompassVisibility(context, contextData)
+    local compass = ConsoleMenu.Compass
+    if not compass or not compass.ApplyVisibility then
+        return
+    end
+
+    -- Окно, которое само полосу не прячет, оставляет видимость режима под ним.
+    local compassContext = context
+    if context == "window" and not WindowHidesCompass(contextData) then
+        compassContext = ResolvePlayerContext(contextData)
+    end
+
+    local resetMarkers = GameResetsCompass()
+    local hidden = resetMarkers
+        or compassContext == "housing"
+        or compassContext == "combat"
+        or compassContext == "soul"
+        or IsEncounterTimelineShown()
+        or contextData.statusLineOccupies
+        or WindowHidesCompass(contextData)
+
+    compass:ApplyVisibility(hidden, resetMarkers)
+end
+
+-- Обновляет только полосу навигации и не запоминает смену режима.
+function ConsoleMenu:RefreshCompassVisibility()
+    local contextData = GetPlayerContextData()
+    if not contextData then
+        return
+    end
+
+    SyncCompassVisibility(self:GetPlayerContext(), contextData)
+end
+
+-- Запоминает, что строка опыта или статуса ещё занимает место полосы, и перестраивает интерфейс.
+function ConsoleMenu:SetStatusLineOccupying(occupying)
+    local contextData = GetPlayerContextData()
+    if not contextData then
+        return
+    end
+
+    occupying = occupying and true or false
+    if contextData.statusLineOccupies == occupying then
+        return
+    end
+
+    contextData.statusLineOccupies = occupying
+    self:ApplyContextUIChanges()
+end
+
 -- Перестраивает подсказки и видимость панелей под текущий режим.
 function ConsoleMenu:ApplyContextUIChanges()
     local contextData = GetPlayerContextData()
@@ -649,6 +741,7 @@ function ConsoleMenu:ApplyContextUIChanges()
 
     local context = ConsoleMenu:GetPlayerContext()
     SyncNameplatesWithGossip(contextData)
+    SyncCompassVisibility(context, contextData)
 
     if context == "mount" and contextData.mount == 1 then
         StartFlyingTicker()
@@ -684,9 +777,6 @@ function ConsoleMenu:ApplyContextUIChanges()
         ConsoleMenu:AnimatedHide(PersonalResourceDisplayFrame)
         ConsoleMenu:PlayFadeIn(ObjectiveTrackerFrame)
         ConsoleMenu:AnimatedShow(Minimap)
-        if ConsoleMenu.Compass then
-            ConsoleMenu.Compass:SetContextHidden(false)
-        end
     elseif context == "window" then
         ApplyWindowKeys(contextData)
         ConsoleMenu:UpdateKeysFrame()
@@ -735,9 +825,6 @@ function ConsoleMenu:ApplyContextUIChanges()
             ConsoleMenu:PlayFadeIn(ObjectiveTrackerFrame)
             ConsoleMenu:AnimatedShow(Minimap)
         end
-        if ConsoleMenu.Compass then
-            ConsoleMenu.Compass:SetContextHidden(context == "combat" or IsEncounterTimelineShown())
-        end
 
         ConsoleMenu.Merchant.Hide()
         -- Кнопки и облако могли остаться скрытыми после исследования: сначала восстанавливаем раскладку.
@@ -768,9 +855,6 @@ function ConsoleMenu:ApplyContextUIChanges()
         ConsoleMenu:AnimatedHide(PersonalResourceDisplayFrame)
         ConsoleMenu:PlayFadeOut(ObjectiveTrackerFrame)
         ConsoleMenu:AnimatedHide(Minimap)
-        if ConsoleMenu.Compass then
-            ConsoleMenu.Compass:SetContextHidden(false)
-        end
     elseif context == "soul" then
         ConsoleMenu:UpdateKeysFrame()
 
@@ -788,9 +872,6 @@ function ConsoleMenu:ApplyContextUIChanges()
         ConsoleMenu:AnimatedHide(PersonalResourceDisplayFrame)
         ConsoleMenu:PlayFadeOut(ObjectiveTrackerFrame)
         ConsoleMenu:AnimatedShow(Minimap)
-        if ConsoleMenu.Compass then
-            ConsoleMenu.Compass:SetContextHidden(true)
-        end
     end
 
     -- При том же режиме функция уже завершилась выше, поэтому камера обновляется только при его смене.
@@ -879,6 +960,12 @@ function ConsoleMenu:InitializeContexts()
     frame:RegisterEvent("SPELL_CONFIRMATION_PROMPT")
     frame:RegisterEvent("SPELL_CONFIRMATION_TIMEOUT")
     frame:RegisterEvent("ENCOUNTER_TIMELINE_STATE_UPDATED")
+    frame:RegisterEvent("PET_BATTLE_OPENING_START")
+    frame:RegisterEvent("PET_BATTLE_OPENING_DONE")
+    frame:RegisterEvent("PET_BATTLE_CLOSE")
+    frame:RegisterEvent("PET_BATTLE_OVER")
+    frame:RegisterEvent("UNIT_ENTERED_VEHICLE")
+    frame:RegisterEvent("UNIT_EXITED_VEHICLE")
 
     ConsoleMenuFrame.PlayerContext = {
         -- Жив ли персонаж, включая состояние призрака.
@@ -910,6 +997,9 @@ function ConsoleMenu:InitializeContexts()
 
         -- Признаки дома и участка.
         housing = {},
+
+        -- Строка опыта или статуса ещё занимает место полосы навигации.
+        statusLineOccupies = false,
     }
 
     if hooksecurefunc then
@@ -962,6 +1052,18 @@ function ConsoleMenu:InitializeContexts()
                 UpdatePlayerVehicle()
                 RefreshUIAndActionBar()
             end
+        elseif event == "UNIT_ENTERED_VEHICLE" or event == "UNIT_EXITED_VEHICLE" then
+            local unitTarget = ...
+            if unitTarget == "player" then
+                UpdatePlayerVehicle()
+                RefreshUI()
+            end
+        elseif event == "PET_BATTLE_OPENING_START"
+            or event == "PET_BATTLE_OPENING_DONE"
+            or event == "PET_BATTLE_CLOSE"
+            or event == "PET_BATTLE_OVER"
+        then
+            RefreshUI()
         elseif event == "PLAYER_DEAD" or event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
             UpdatePlayerAlive()
             RefreshUIAndActionBar()

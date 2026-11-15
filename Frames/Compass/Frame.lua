@@ -102,21 +102,39 @@ local function RestoreAfterFadeIn(self)
     self:RestoreViewAlpha()
 end
 
--- Показывает или скрывает полосу. Подземелье и район сюда не входят: их решает контекст.
-function Compass:RefreshVisibility()
-    local hidden = self.hiddenByGame or self.hiddenByContext or self.hiddenByProgress
-    local resetState = self.hiddenByGame
+-- Исполняет уже принятое решение о показе полосы. При сбросе стирает точки, чтобы собрать их заново.
+function Compass:ApplyVisibility(hidden, resetMarkers)
+    if not self.frame then
+        return
+    end
+
+    hidden = hidden and true or false
+    resetMarkers = hidden and resetMarkers and true or false
+    if self.appliedHidden == hidden and self.appliedReset == resetMarkers then
+        local fadeOutPlaying = self.frame.fadeOut and self.frame.fadeOut:IsPlaying()
+        if hidden then
+            -- Пока рамка ещё видна и исчезновение не идёт, решение нужно выполнить снова.
+            if not self.frame:IsShown() or fadeOutPlaying then
+                return
+            end
+        elseif self.frame:IsShown() and self.updating and not fadeOutPlaying then
+            return
+        end
+    end
+
+    self.appliedHidden = hidden
+    self.appliedReset = resetMarkers
     if hidden then
         if self.updating then
             self.events:SetScript("OnUpdate", nil)
             self.updating = false
         end
-        if self.frame and self.frame.fadeIn then
+        if self.frame.fadeIn then
             self.frame.fadeIn:SetScript("OnFinished", nil)
         end
         self.snapArrivalOnShow = false
-        -- Полоса опыта и окна только прячут рамку: иначе при возврате снова вспыхивает обычный вид.
-        if resetState then
+        -- Полный сброс не оставляет прежний вид: иначе после возвращения полоса вспыхнет старыми точками.
+        if resetMarkers then
             self:ClearMarkers()
             self.navigationTarget = nil
             self:InitializeDiscovery()
@@ -128,86 +146,53 @@ function Compass:RefreshVisibility()
             -- Значки, которые уже уходили, прячем сразу: иначе после боя они доиграют исчезновение.
             self:SettleMarkersForHide()
         end
-        if self.frame then
-            ConsoleMenu:AnimatedHide(self.frame)
-            if resetState then
-                if self.frame.fadeOut then
-                    self.frame.fadeOut:Stop()
-                    self.frame.fadeOut:SetScript("OnFinished", nil)
-                end
-                self.frame:Hide()
+        ConsoleMenu:AnimatedHide(self.frame)
+        if resetMarkers then
+            if self.frame.fadeOut then
+                self.frame.fadeOut:Stop()
+                self.frame.fadeOut:SetScript("OnFinished", nil)
             end
+            self.frame:Hide()
         end
         return
     end
-    if self.frame then
-        local fadeOutPlaying = self.frame.fadeOut and self.frame.fadeOut:IsPlaying()
-        local alreadyVisible = self.frame:IsShown() and self.updating and not fadeOutPlaying
-        if alreadyVisible then
-            return
-        end
-        -- Пока рамка проявляется, режим «поблизости» ставим сразу, без перехода с обычной полосы.
-        self.snapArrivalOnShow = true
-        if #self.markers == 0 then
-            self.discoveryDirty = true
-        else
-            self:RefreshRange()
-            self:RefreshBearings()
-            self:SnapArrivalMode()
-        end
-        ConsoleMenu:AnimatedShow(self.frame)
-        self.sortElapsed = 0
-        self.renderDirty = true
-        self.selectionDirty = true
-        self.markerSlotsDirty = true
-        self.headingsDirty = true
-        -- Значки проявятся вместе с полосой или отдельно, если сбор точек задержится.
-        self.markerFadeIn = true
-        local fadeIn = self.frame.fadeIn
-        if fadeIn and fadeIn:IsPlaying() then
-            fadeIn:SetScript("OnFinished", function()
-                RestoreAfterFadeIn(self)
-            end)
-        else
+
+    local fadeOutPlaying = self.frame.fadeOut and self.frame.fadeOut:IsPlaying()
+    local alreadyVisible = self.frame:IsShown() and self.updating and not fadeOutPlaying
+    if alreadyVisible then
+        return
+    end
+    -- Пока рамка проявляется, режим «поблизости» ставим сразу, без перехода с обычной полосы.
+    self.snapArrivalOnShow = true
+    if #self.markers == 0 then
+        self.discoveryDirty = true
+    else
+        self:RefreshRange()
+        self:RefreshBearings()
+        self:SnapArrivalMode()
+    end
+    ConsoleMenu:AnimatedShow(self.frame)
+    self.sortElapsed = 0
+    self.renderDirty = true
+    self.selectionDirty = true
+    self.markerSlotsDirty = true
+    self.headingsDirty = true
+    -- Значки проявятся вместе с полосой или отдельно, если сбор точек задержится.
+    self.markerFadeIn = true
+    local fadeIn = self.frame.fadeIn
+    if fadeIn and fadeIn:IsPlaying() then
+        fadeIn:SetScript("OnFinished", function()
             RestoreAfterFadeIn(self)
-        end
-        if not self.updating then
-            self.events:SetScript("OnUpdate", function(_, elapsed)
-                self:OnUpdate(elapsed)
-            end)
-            self.updating = true
-        end
+        end)
+    else
+        RestoreAfterFadeIn(self)
     end
-end
-
--- Запоминает скрытие полосы окнами интерфейса.
-function Compass:SetContextHidden(hidden)
-    if not self.frame then
-        return
+    if not self.updating then
+        self.events:SetScript("OnUpdate", function(_, elapsed)
+            self:OnUpdate(elapsed)
+        end)
+        self.updating = true
     end
-    if self.hiddenByContext == hidden then
-        return
-    end
-    self.hiddenByContext = hidden
-    self:RefreshVisibility()
-end
-
--- Запоминает скрытие полосы индикатором опыта.
-function Compass:SetProgressHidden(hidden)
-    if not self.frame then
-        return
-    end
-    if self.hiddenByProgress == hidden then
-        return
-    end
-    self.hiddenByProgress = hidden
-    self:RefreshVisibility()
-end
-
--- Обновляет скрытие в битве питомцев и на транспорте.
-function Compass:RefreshInstanceState()
-    self.hiddenByGame = C_PetBattles.IsInBattle() or UnitHasVehicleUI("player")
-    self:RefreshVisibility()
 end
 
 -- Истина, пока под полосой видна подпись с расстоянием, «поблизости» или всплывающая подпись Alt.
@@ -276,7 +261,7 @@ end
 
 -- Обрабатывает кадр: сбор точек, азимуты и отрисовка.
 function Compass:OnUpdate(elapsed)
-    if self.hiddenByGame or self.hiddenByContext or self.hiddenByProgress or not self.frame:IsVisible() then
+    if not self.frame:IsVisible() then
         self:HidePeek()
         self:RefreshTopCenterWidget()
         return
@@ -339,9 +324,6 @@ function Compass:OnEvent(event, payload)
     elseif event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
         self.dismissedNavigationKey = nil
     end
-    if event == "PLAYER_ENTERING_WORLD" then
-        self:RefreshInstanceState()
-    end
     -- Сдача и отмена сразу снимают значок, повторное принятие снова его разрешает.
     if event == "QUEST_ACCEPTED" then
         self:ForgetRetiredQuest(payload)
@@ -377,10 +359,6 @@ function ConsoleMenu:SetCompassFrame()
     Compass.arrivalBlendFrom, Compass.arrivalBlendGoal, Compass.arrivalBlendElapsed = 0, 0, 0
     Compass.viewAngle = C.VIEW_ANGLE
     Compass.range = C.RANGE_WALK
-    Compass.hiddenByContext = false
-    Compass.hiddenByProgress = ConsoleMenuFrame.StatusTrackingFrame
-        and ConsoleMenuFrame.StatusTrackingFrame:IsShown()
-        or false
     Compass:InitializeDiscovery()
     Compass:RefreshRange()
 
@@ -409,12 +387,13 @@ function ConsoleMenu:SetCompassFrame()
         Compass:RefreshTopCenterWidget()
     end)
     frame:SetScript("OnShow", function()
-        if Compass.hiddenByGame then
+        -- Повторный показ не отменяет уже принятое скрытие.
+        if Compass.appliedHidden then
             frame:Hide()
-        else
-            Compass:RefreshPeekModifier()
-            Compass.renderDirty = true
+            return
         end
+        Compass:RefreshPeekModifier()
+        Compass.renderDirty = true
     end)
     frame:SetScript("OnSizeChanged", function()
         Compass:LayoutArtwork()
@@ -430,5 +409,8 @@ function ConsoleMenu:SetCompassFrame()
         Compass:OnEvent(event, payload)
     end)
 
-    Compass:RefreshInstanceState()
+    -- Рамка создана скрытой. Здесь обновляется только она, без запоминания смены режима.
+    if ConsoleMenu.RefreshCompassVisibility then
+        ConsoleMenu:RefreshCompassVisibility()
+    end
 end
