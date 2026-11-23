@@ -363,9 +363,9 @@ local function CollectWaypoint(self, mapID, x, y, title, description, sourceKey)
         "waypoint",
         position,
         title,
-        match and match.atlas or C.FALLBACK_ATLAS,
+        match and match.atlas or Compass.Icons[Compass.PointType.Waypoint].default,
         C.WAYPOINT_PRIORITY,
-        match and match.kind or "waypoint",
+        match and match.kind or Compass.PointType.Waypoint,
         { mapID = mapID, x = x, y = y }
     )
     if marker then

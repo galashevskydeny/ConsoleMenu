@@ -1538,23 +1538,22 @@ end
 
 -- Возвращает символ, круг и размеры с учётом выбранной точки.
 local function MarkerDisplayArt(marker)
-    local C = Compass.Constants
     local atlas = marker.atlas
     local iconWidth, iconHeight = marker.iconWidth, marker.iconHeight
     local background = marker.backgroundAtlas
     local backgroundWidth, backgroundHeight = marker.backgroundWidth, marker.backgroundHeight
     if marker.questProgress then
         if marker.navigation then
-            atlas = C.QUEST_PROGRESS_FOCUSED_ATLAS
+            atlas = Compass.Icons[Compass.PointType.Quest].progressFocused
             if marker.iconWidthFocused and marker.iconHeightFocused then
                 iconWidth, iconHeight = marker.iconWidthFocused, marker.iconHeightFocused
             end
         else
-            atlas = C.QUEST_PROGRESS_ATLAS
+            atlas = Compass.Icons[Compass.PointType.Quest].progress
         end
     end
-    if marker.navigation and marker.kind == "waypoint" then
-        atlas = C.WAYPOINT_TRACKED_ATLAS
+    if marker.navigation and marker.kind == Compass.PointType.Waypoint then
+        atlas = Compass.Icons[Compass.PointType.Waypoint].tracked
         iconWidth, iconHeight = Compass.AtlasSize(atlas)
     end
     if marker.navigation and marker.backgroundAtlasFocused then

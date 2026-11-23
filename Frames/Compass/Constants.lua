@@ -91,17 +91,7 @@ Compass.Constants = {
     MARKER_ICON_SUBLEVEL = 2,
     MARKER_BACKGROUND_SUBLEVEL = 1, -- Круг под символом.
     MARKER_SHADOW_SUBLEVEL = 0, -- Обводка по внешнему силуэту.
-    QUEST_PROGRESS_ATLAS = "Quest-In-Progress-Icon-yellow",
-    QUEST_PROGRESS_FOCUSED_ATLAS = "Quest-In-Progress-Icon-Brown", -- Точки выбранного задания в процессе.
-    QUEST_PIN_BACKGROUND = "UI-QuestPoi-QuestNumber", -- Обычный круг точки на карте.
-    QUEST_PIN_BACKGROUND_FOCUSED = "UI-QuestPoi-QuestNumber-SuperTracked", -- Жёлтый круг выбранного задания.
-    BONUS_OBJECTIVE_BACKGROUND = "worldquest-questmarker-epic", -- Пышный круг дополнительной цели.
-    BONUS_OBJECTIVE_BACKGROUND_FOCUSED = "worldquest-questmarker-epic-supertracked", -- Пышный круг выбранной дополнительной цели.
-    EVENT_PIN_BACKGROUND = "worldquest-questmarker-epic", -- Круг события на карте.
-    EVENT_PIN_BACKGROUND_FOCUSED = "worldquest-questmarker-epic-supertracked", -- Круг выбранного события.
-    EVENT_PIN_ATLAS = "UI-EventPoi-Horn-big", -- Запасной символ события.
     EVENT_PIN_ICON_SCALE = 0.72, -- Символ события чуть меньше круга, как на карте.
-    ELITE_WORLD_QUEST_UNDERLAY = "worldquest-questmarker-dragon", -- Рамка элитного мирового задания.
     TRACKED_GLOW_ATLAS = "housing-basic-panel-gradient-header-bg",
     TRACKED_GLOW_WIDTH_SCALE = 9, -- Ширина подсветки относительно запасного размера значка.
     TRACKED_GLOW_HEIGHT_SCALE = 2.5, -- Высота подсветки относительно запасного размера значка.
@@ -129,8 +119,6 @@ Compass.Constants = {
     QUEST_PRIORITY = 4,
     WORLD_QUEST_PRIORITY = 5,
     POI_PRIORITY = 6,
-    FALLBACK_ATLAS = "Waypoint-MapPin-Untracked",
-    WAYPOINT_TRACKED_ATLAS = "Waypoint-MapPin-Tracked", -- Жёлтый значок выбранной путевой точки, как на карте.
     SHADOW_OFFSET = 1,
     WAYPOINT_MATCH_EPSILON = 0.00001,
     PEEK_DESTINATION_EPSILON = 0.00001,
@@ -163,26 +151,6 @@ Compass.Constants.MARKER_ART_FIELDS = {
     "questProgress",
     "questComplete",
     "questClassification",
-}
-
--- Круг точки на карте по классу задания.
-Compass.Constants.QUEST_PIN_BACKGROUNDS = {
-    [Enum.QuestClassification.Legendary] = "UI-QuestPoiLegendary-QuestNumber",
-    [Enum.QuestClassification.Campaign] = "UI-QuestPoiCampaign-QuestNumber",
-    [Enum.QuestClassification.Calling] = "UI-QuestPoiCampaign-QuestNumber",
-    [Enum.QuestClassification.Recurring] = "UI-QuestPoiRecurring-QuestNumber",
-    [Enum.QuestClassification.Important] = "UI-QuestPoiImportant-QuestNumber",
-    [Enum.QuestClassification.Meta] = "UI-QuestPoiWrapper-QuestNumber",
-}
-
--- Жёлтый круг выбранного задания в процессе по классу.
-Compass.Constants.QUEST_PIN_BACKGROUNDS_FOCUSED = {
-    [Enum.QuestClassification.Legendary] = "UI-QuestPoiLegendary-QuestNumber-SuperTracked",
-    [Enum.QuestClassification.Campaign] = "UI-QuestPoiCampaign-QuestNumber-SuperTracked",
-    [Enum.QuestClassification.Calling] = "UI-QuestPoiCampaign-QuestNumber-SuperTracked",
-    [Enum.QuestClassification.Recurring] = "UI-QuestPoiRecurring-QuestNumber-SuperTracked",
-    [Enum.QuestClassification.Important] = "UI-QuestPoiImportant-QuestNumber-SuperTracked",
-    [Enum.QuestClassification.Meta] = "UI-QuestPoiWrapper-QuestNumber-SuperTracked",
 }
 
 -- Размер значка по имени атласа, если родной рисунок не подходит для полосы.

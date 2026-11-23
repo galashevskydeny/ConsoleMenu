@@ -204,14 +204,14 @@ end
 
 -- Возвращает круг точки на карте для класса задания.
 function Compass.QuestPinBackground(classification)
-    local C = Compass.Constants
-    return C.QUEST_PIN_BACKGROUNDS[classification] or C.QUEST_PIN_BACKGROUND
+    local icons = Compass.Icons[Compass.PointType.Quest]
+    return icons.backgrounds[classification] or icons.background
 end
 
 -- Возвращает жёлтый круг выбранного задания в процессе.
 function Compass.QuestPinBackgroundFocused(classification)
-    local C = Compass.Constants
-    return C.QUEST_PIN_BACKGROUNDS_FOCUSED[classification] or C.QUEST_PIN_BACKGROUND_FOCUSED
+    local icons = Compass.Icons[Compass.PointType.Quest]
+    return icons.backgroundsFocused[classification] or icons.backgroundFocused
 end
 
 -- Назначает символу круглую подложку, выбранный круг и, при необходимости, рамку вокруг круга.
@@ -249,14 +249,13 @@ end
 
 -- Добавляет точку на полосу, если у неё есть имя и координаты.
 function Compass:AddMarker(markers, key, position, name, atlas, priority, kind, destination)
-    local C = self.Constants
     local x, y = self.ReadPosition(position)
     name, atlas = self.Readable(name), self.Readable(atlas)
     if not x or not y or type(name) ~= "string" or name == "" then
         return
     end
     if type(atlas) ~= "string" or atlas == "" then
-        atlas = C.FALLBACK_ATLAS
+        atlas = Compass.Icons[Compass.PointType.Waypoint].default
     end
     local iconWidth, iconHeight = self.AtlasSize(atlas)
     local marker = {

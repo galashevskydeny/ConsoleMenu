@@ -35,6 +35,7 @@ BlizzardFrames/GameDialog.lua
 
 Frames/CommonFrame.lua
 Frames/Compass/Constants.lua
+Frames/Compass/Icons.lua
 Frames/Compass/Utils.lua
 Frames/Compass/Pixel.lua
 Frames/Compass/Locale.lua

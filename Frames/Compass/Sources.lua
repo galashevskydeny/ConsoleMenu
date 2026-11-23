@@ -18,7 +18,13 @@ local DIG_SITE_ATLAS = "worldquest-icon-archaeology"
 local PET_TAMER_ATLAS = "worldquest-icon-petbattle"
 local CONTENT_ATLAS = "waypoint-mappin-minimap-untracked"
 local POI_ICONS = "Interface/Minimap/POIIcons"
-local VIGNETTE_KINDS = { vignettekill = "rare", vignettekillelite = "rareElite", vignettekillboss = "worldBoss" }
+local PointType = Compass.PointType
+local Icons = Compass.Icons
+local VIGNETTE_KINDS = {
+    vignettekill = PointType.Rare,
+    vignettekillelite = PointType.RareElite,
+    vignettekillboss = PointType.WorldBoss,
+}
 local NAVIGATION_RANK = { corpse = 1, selected = 2, directions = 3 }
 local MAP_PIN_PREFIXES = {
     [Enum.SuperTrackingMapPinType.AreaPOI] = { "poi:", "mapLink:", "petTamer:" },
@@ -27,31 +33,12 @@ local MAP_PIN_PREFIXES = {
     [Enum.SuperTrackingMapPinType.DigSite] = { "digSite:" },
 }
 local POI_GROUPS = {
-    { query = C_AreaPoiInfo.GetEventsForMap, kind = "event" },
-    { query = C_AreaPoiInfo.GetDragonridingRacesForMap, kind = "race" },
+    { query = C_AreaPoiInfo.GetEventsForMap, kind = PointType.Event },
+    { query = C_AreaPoiInfo.GetDragonridingRacesForMap, kind = PointType.Race },
     -- Центры заданий только помечаются, чтобы не попасть на полосу из общего списка точек.
-    { query = C_AreaPoiInfo.GetQuestHubsForMap, kind = "questHub", omit = true },
-    { query = C_AreaPoiInfo.GetDelvesForMap, kind = "delve" },
-    { query = C_AreaPoiInfo.GetAreaPOIForMap, kind = "poi" },
-}
-local OFFER_ATLASES = {
-    [Enum.QuestClassification.Normal] = "QuestNormal",
-    [Enum.QuestClassification.Questline] = "QuestNormal",
-    [Enum.QuestClassification.Recurring] = "UI-QuestPoiRecurring-QuestBang",
-    [Enum.QuestClassification.Meta] = "quest-wrapper-available",
-    [Enum.QuestClassification.Calling] = "Quest-DailyCampaign-Available",
-    [Enum.QuestClassification.Campaign] = "Quest-Campaign-Available",
-    [Enum.QuestClassification.Legendary] = "UI-QuestPoiLegendary-QuestBang",
-    [Enum.QuestClassification.Important] = "importantavailablequesticon",
-}
--- Символы сдачи задания по классу, как на карте.
-local COMPLETE_ATLASES = {
-    [Enum.QuestClassification.Legendary] = "UI-QuestPoiLegendary-QuestBangTurnIn",
-    [Enum.QuestClassification.Campaign] = "UI-QuestPoiCampaign-QuestBangTurnIn",
-    [Enum.QuestClassification.Calling] = "UI-DailyQuestPoiCampaign-QuestBangTurnIn",
-    [Enum.QuestClassification.Recurring] = "UI-QuestPoiRecurring-QuestBangTurnIn",
-    [Enum.QuestClassification.Important] = "UI-QuestPoiImportant-QuestBangTurnIn",
-    [Enum.QuestClassification.Meta] = "UI-QuestPoiWrapper-QuestBangTurnIn",
+    { query = C_AreaPoiInfo.GetQuestHubsForMap, kind = PointType.QuestHub, omit = true },
+    { query = C_AreaPoiInfo.GetDelvesForMap, kind = PointType.Delve },
+    { query = C_AreaPoiInfo.GetAreaPOIForMap, kind = PointType.Poi },
 }
 
 -- Текущее задание охоты, если игра его сообщает.
@@ -121,7 +108,7 @@ local function WorldQuestPinArt(self, questID, tagInfo, worldQuestType)
             innerWidth, innerHeight = worldWidth, worldHeight
         end
         if Readable(info.isElite) == true then
-            underlayAtlas = self.Constants.ELITE_WORLD_QUEST_UNDERLAY
+            underlayAtlas = Icons[PointType.WorldQuest].underlay
         end
     elseif PREY_TAG and worldQuestType == PREY_TAG then
         atlas = PREY_ATLAS
@@ -145,20 +132,19 @@ local function VignetteKind(info)
     local atlas = Readable(info.atlasName)
     atlas = type(atlas) == "string" and atlas:lower() or ""
     if Number(info.type) == Enum.VignetteType.Treasure or atlas:find("^vignetteloot") then
-        return "treasure"
+        return PointType.Treasure
     end
-    return VIGNETTE_KINDS[atlas] or "poi"
+    return VIGNETTE_KINDS[atlas] or PointType.Poi
 end
 
 -- Возвращает символ события, как на карте.
 local function EventPinAtlas(info)
-    local C = Compass.Constants
     if Readable(info.isCurrentEvent) ~= true then
-        return C.EVENT_PIN_ATLAS
+        return Icons[PointType.Event].symbol
     end
     local atlas = Readable(info.atlasName)
     if atlas == "minimap-genericevent-hornicon" then
-        return C.EVENT_PIN_ATLAS
+        return Icons[PointType.Event].symbol
     end
     if type(atlas) == "string" and atlas ~= "" then
         return atlas
@@ -173,11 +159,11 @@ local function ApplyEventPinArt(self, marker)
     self:ApplyQuestPinArt(
         marker,
         marker.atlas,
-        C.EVENT_PIN_BACKGROUND,
+        Icons[PointType.Event].background,
         nil,
         innerWidth * scale,
         innerHeight * scale,
-        C.EVENT_PIN_BACKGROUND_FOCUSED
+        Icons[PointType.Event].backgroundFocused
     )
 end
 
@@ -204,7 +190,7 @@ function Compass:CollectMapPoints(markers)
                     if type(info) == "table" then
                         local atlas = info.atlasName
                         local eventAtlas
-                        if group.kind == "event" then
+                        if group.kind == PointType.Event then
                             eventAtlas = EventPinAtlas(info)
                             atlas = eventAtlas
                         end
@@ -248,7 +234,7 @@ function Compass:CollectMapPoints(markers)
                 info.name,
                 info.atlasName,
                 C.POI_PRIORITY,
-                "poi"
+                PointType.Poi
             )
             if not marker then
                 refreshAt = math.min(refreshAt, self.discoveryClock + POI_RETRY_INTERVAL)
@@ -310,9 +296,9 @@ local function AddQuest(self, markers, questID, position, watched, seen, taskOnl
     if isWorldPin and (isActiveTask or (not taskOnly and onQuest)) then
         title = C_TaskQuest.GetQuestInfoByQuestID(questID) or C_QuestLog.GetTitleForQuestID(questID)
         atlas, innerWidth, innerHeight, underlayAtlas = WorldQuestPinArt(self, questID, tagInfo, worldQuestType)
-        priority, kind = C.WORLD_QUEST_PRIORITY, "worldQuest"
-        backgroundAtlas = C.QUEST_PIN_BACKGROUND
-        focusedBackground = C.QUEST_PIN_BACKGROUND_FOCUSED
+        priority, kind = C.WORLD_QUEST_PRIORITY, PointType.WorldQuest
+        backgroundAtlas = Icons[PointType.Quest].background
+        focusedBackground = Icons[PointType.Quest].backgroundFocused
     elseif not isWorldPin then
         local classification = Number(C_QuestInfoSystem.GetQuestClassification(questID))
         if
@@ -334,13 +320,13 @@ local function AddQuest(self, markers, questID, position, watched, seen, taskOnl
             title = C_TaskQuest.GetQuestInfoByQuestID(questID)
             if classification == Enum.QuestClassification.BonusObjective then
                 atlas = BONUS_OBJECTIVE_ATLAS
-                backgroundAtlas = C.BONUS_OBJECTIVE_BACKGROUND
-                focusedBackground = C.BONUS_OBJECTIVE_BACKGROUND_FOCUSED
+                backgroundAtlas = Icons[PointType.Quest].bonusBackground
+                focusedBackground = Icons[PointType.Quest].bonusBackgroundFocused
             else
                 local theme = Readable(C_QuestLog.GetQuestDetailsTheme(questID))
                 atlas = theme and Readable(theme.poiIcon) or THREAT_ATLAS
-                backgroundAtlas = C.QUEST_PIN_BACKGROUND
-                focusedBackground = C.QUEST_PIN_BACKGROUND_FOCUSED
+                backgroundAtlas = Icons[PointType.Quest].background
+                focusedBackground = Icons[PointType.Quest].backgroundFocused
             end
         elseif not taskOnly and Readable(C_QuestLog.IsOnQuest(questID)) == true then
             title = C_QuestLog.GetTitleForQuestID(questID)
@@ -348,17 +334,17 @@ local function AddQuest(self, markers, questID, position, watched, seen, taskOnl
             focusedBackground = Compass.QuestPinBackgroundFocused(classification)
             markerClassification = classification
             if Readable(C_QuestLog.IsComplete(questID)) == true then
-                atlas = COMPLETE_ATLASES[classification] or QUEST_COMPLETE_ATLAS
+                atlas = Icons[PointType.Quest].complete[classification] or QUEST_COMPLETE_ATLAS
                 markerComplete = true
             else
-                atlas = C.QUEST_PROGRESS_ATLAS
+                atlas = Icons[PointType.Quest].progress
                 markerProgress = true
             end
         else
             return
         end
         priority = C.QUEST_PRIORITY
-        kind = "quest"
+        kind = PointType.Quest
     else
         return
     end
@@ -373,7 +359,7 @@ local function AddQuest(self, markers, questID, position, watched, seen, taskOnl
         marker.questClassification = markerClassification
         self:ApplyQuestPinArt(marker, atlas, backgroundAtlas, underlayAtlas, innerWidth, innerHeight, focusedBackground)
         if markerProgress then
-            marker.iconWidthFocused, marker.iconHeightFocused = self.AtlasSize(C.QUEST_PROGRESS_FOCUSED_ATLAS)
+            marker.iconWidthFocused, marker.iconHeightFocused = self.AtlasSize(Icons[PointType.Quest].progressFocused)
         end
         seen[questID] = true
     end
@@ -526,7 +512,7 @@ function Compass:CollectFlightMasters(markers)
                     node.name,
                     node.atlasName,
                     C.POI_PRIORITY,
-                    "flightMaster"
+                    PointType.FlightMaster
                 )
             end
         end
@@ -568,7 +554,7 @@ function Compass:CollectDirections(markers)
                 info.name,
                 DIRECTIONS_ATLAS,
                 C.TRACKED_QUEST_PRIORITY,
-                "directions"
+                PointType.Directions
             )
         end
         self:DiscoveryCheckpoint()
@@ -577,7 +563,7 @@ end
 
 -- Собирает переходы между картами.
 function Compass:CollectMapLinks(markers)
-    CollectMapRecords(self, markers, C_Map.GetMapLinksForMap(self.mapID), "areaPoiID", "mapLink")
+    CollectMapRecords(self, markers, C_Map.GetMapLinksForMap(self.mapID), "areaPoiID", PointType.MapLink)
 end
 
 -- Собирает укротителей, если включено отслеживание питомцев.
@@ -588,7 +574,7 @@ function Compass:CollectPetTamers(markers)
             markers,
             C_PetInfo.GetPetTamersForMap(self.mapID),
             "areaPoiID",
-            "petTamer",
+            PointType.PetTamer,
             PET_TAMER_ATLAS
         )
     end
@@ -601,7 +587,7 @@ function Compass:CollectDigSites(markers)
         markers,
         C_ResearchInfo.GetDigSitesForMap(self.mapID),
         "researchSiteID",
-        "digSite",
+        PointType.DigSite,
         DIG_SITE_ATLAS
     )
 end
@@ -649,7 +635,7 @@ function Compass:CollectTrackedContent(markers)
                                 title,
                                 CONTENT_ATLAS,
                                 C.TRACKED_QUEST_PRIORITY,
-                                "content"
+                                PointType.Content
                             )
                         then
                             seen[key] = true
@@ -688,7 +674,7 @@ local function AddOffer(self, markers, info, seen, mapCache, showHidden, showCom
     if not id or id <= 0 or seen[id] then
         return
     end
-    local atlas = OFFER_ATLASES[Number(C_QuestInfoSystem.GetQuestClassification(id))]
+    local atlas = Icons[PointType.QuestOffer][Number(C_QuestInfoSystem.GetQuestClassification(id))]
     if not atlas then
         return
     end
@@ -713,7 +699,7 @@ local function AddOffer(self, markers, info, seen, mapCache, showHidden, showCom
             return
         end
     end
-    self:AddMarker(markers, "offer:" .. id, info, info.questName, atlas, C.QUEST_PRIORITY, "questOffer")
+    self:AddMarker(markers, "offer:" .. id, info, info.questName, atlas, C.QUEST_PRIORITY, PointType.QuestOffer)
 end
 
 -- Собирает доступные задания на карте.
@@ -807,7 +793,7 @@ function Compass:CollectGraveyards(markers)
                 info.name,
                 atlas,
                 priority,
-                "graveyard"
+                PointType.Graveyard
             )
             if marker and not atlas then
                 ApplyPOITexture(marker, info.textureIndex)
@@ -830,9 +816,9 @@ function Compass:CollectCorpse(markers)
             "corpse",
             position,
             self.L.CORPSE,
-            C.FALLBACK_ATLAS,
+            Icons[PointType.Waypoint].default,
             C.TRACKED_QUEST_PRIORITY,
-            "corpse"
+            PointType.Corpse
         )
     end
     self:CollectGraveyards(markers)
@@ -897,7 +883,15 @@ function Compass:CollectGroupMembers(markers)
             if type(guid) == "string" and type(name) == "string" and name ~= "" then
                 local position = UnitMapPosition(self, unit)
                 if position then
-                    self:AddMarker(markers, "party:" .. guid, position, name, atlas, C.TRACKED_QUEST_PRIORITY, "party")
+                    self:AddMarker(
+                        markers,
+                        "party:" .. guid,
+                        position,
+                        name,
+                        atlas,
+                        C.TRACKED_QUEST_PRIORITY,
+                        PointType.Party
+                    )
                 end
             end
         end
@@ -919,9 +913,9 @@ function Compass:CollectBattlefield(markers)
                 "flag:" .. index,
                 { x = x, y = y },
                 self.L.FLAG,
-                C.FALLBACK_ATLAS,
+                Icons[PointType.Waypoint].default,
                 C.TRACKED_QUEST_PRIORITY,
-                "flag"
+                PointType.Flag
             )
             if marker and texture then
                 marker.texture = texture
@@ -952,7 +946,7 @@ function Compass:CollectBattlefield(markers)
                 info.name,
                 info.atlas,
                 C.TRACKED_QUEST_PRIORITY,
-                "vehicle"
+                PointType.Vehicle
             )
         end
         self:DiscoveryCheckpoint()
@@ -1013,7 +1007,7 @@ function Compass:SelectNavigation()
     for _, marker in ipairs(self.markers) do
         marker.navigation = false
         local rank
-        if marker.kind == "corpse" then
+        if marker.kind == PointType.Corpse then
             rank = NAVIGATION_RANK.corpse
         elseif
             marker.key == "waypoint"
@@ -1029,7 +1023,7 @@ function Compass:SelectNavigation()
                 end
             end
         end
-        if not rank and not keys and marker.kind == "directions" then
+        if not rank and not keys and marker.kind == PointType.Directions then
             rank = NAVIGATION_RANK.directions
         end
         if rank and marker.key ~= self.dismissedNavigationKey then
