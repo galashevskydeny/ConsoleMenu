@@ -7,17 +7,7 @@ local Readable = Compass.Readable
 local Number = Compass.Number
 local ReadPosition = Compass.ReadPosition
 local POI_RETRY_INTERVAL = 30
-local QUEST_COMPLETE_ATLAS = "UI-QuestIcon-TurnIn-Normal"
-local WORLD_QUEST_ATLAS = "Worldquest-icon"
-local PREY_ATLAS = "worldquest-prey-crystal"
 local PREY_TAG = Enum.QuestTagType and Enum.QuestTagType.Prey
-local BONUS_OBJECTIVE_ATLAS = "Bonus-Objective-Star"
-local THREAT_ATLAS = "worldquest-icon-nzoth"
-local DIRECTIONS_ATLAS = "poi-traveldirections-arrow"
-local DIG_SITE_ATLAS = "worldquest-icon-archaeology"
-local PET_TAMER_ATLAS = "worldquest-icon-petbattle"
-local CONTENT_ATLAS = "waypoint-mappin-minimap-untracked"
-local POI_ICONS = "Interface/Minimap/POIIcons"
 local PointType = Compass.PointType
 local Icons = Compass.Icons
 local VIGNETTE_KINDS = {
@@ -84,7 +74,7 @@ end
 
 -- Символ мирового задания, в том числе кристалл охоты.
 local function WorldQuestPinArt(self, questID, tagInfo, worldQuestType)
-    local atlas, innerWidth, innerHeight, underlayAtlas = WORLD_QUEST_ATLAS
+    local atlas, innerWidth, innerHeight, underlayAtlas = Icons[PointType.WorldQuest].symbol
     if not worldQuestType and PREY_TAG and ActivePreyQuest() == questID then
         worldQuestType = PREY_TAG
     end
@@ -111,8 +101,8 @@ local function WorldQuestPinArt(self, questID, tagInfo, worldQuestType)
             underlayAtlas = Icons[PointType.WorldQuest].underlay
         end
     elseif PREY_TAG and worldQuestType == PREY_TAG then
-        atlas = PREY_ATLAS
-        innerWidth, innerHeight = self.AtlasSize(PREY_ATLAS)
+        atlas = Icons[PointType.WorldQuest].prey
+        innerWidth, innerHeight = self.AtlasSize(atlas)
     end
     return atlas, innerWidth, innerHeight, underlayAtlas
 end
@@ -356,12 +346,12 @@ local function AddQuest(self, markers, questID, position, watched, seen, taskOnl
             end
             title = C_TaskQuest.GetQuestInfoByQuestID(questID)
             if classification == Enum.QuestClassification.BonusObjective then
-                atlas = BONUS_OBJECTIVE_ATLAS
+                atlas = Icons[PointType.Quest].bonus
                 backgroundAtlas = Icons[PointType.Quest].bonusBackground
                 focusedBackground = Icons[PointType.Quest].bonusBackgroundFocused
             else
                 local theme = Readable(C_QuestLog.GetQuestDetailsTheme(questID))
-                atlas = theme and Readable(theme.poiIcon) or THREAT_ATLAS
+                atlas = theme and Readable(theme.poiIcon) or Icons[PointType.Quest].threat
                 backgroundAtlas = Icons[PointType.Quest].background
                 focusedBackground = Icons[PointType.Quest].backgroundFocused
             end
@@ -371,7 +361,7 @@ local function AddQuest(self, markers, questID, position, watched, seen, taskOnl
             focusedBackground = Compass.QuestPinBackgroundFocused(classification)
             markerClassification = classification
             if Readable(C_QuestLog.IsComplete(questID)) == true then
-                atlas = Icons[PointType.Quest].complete[classification] or QUEST_COMPLETE_ATLAS
+                atlas = Icons[PointType.Quest].complete[classification] or Icons[PointType.Quest].completeDefault
                 markerComplete = true
             else
                 atlas = Icons[PointType.Quest].progress
@@ -590,7 +580,7 @@ function Compass:CollectDirections(markers)
                 "directions:" .. id,
                 info.position,
                 info.name,
-                DIRECTIONS_ATLAS,
+                Icons[PointType.Directions],
                 C.TRACKED_QUEST_PRIORITY,
                 PointType.Directions
             )
@@ -613,7 +603,7 @@ function Compass:CollectPetTamers(markers)
             C_PetInfo.GetPetTamersForMap(self.mapID),
             "areaPoiID",
             PointType.PetTamer,
-            PET_TAMER_ATLAS
+            Icons[PointType.PetTamer]
         )
     end
 end
@@ -626,7 +616,7 @@ function Compass:CollectDigSites(markers)
         C_ResearchInfo.GetDigSitesForMap(self.mapID),
         "researchSiteID",
         PointType.DigSite,
-        DIG_SITE_ATLAS
+        Icons[PointType.DigSite]
     )
 end
 
@@ -671,7 +661,7 @@ function Compass:CollectTrackedContent(markers)
                                 key,
                                 info,
                                 title,
-                                CONTENT_ATLAS,
+                                Icons[PointType.Content],
                                 C.TRACKED_QUEST_PRIORITY,
                                 PointType.Content
                             )
@@ -712,8 +702,12 @@ local function AddOffer(self, markers, info, seen, mapCache, showHidden, showCom
     if not id or id <= 0 or seen[id] then
         return
     end
-    local atlas = Icons[PointType.QuestOffer][Number(C_QuestInfoSystem.GetQuestClassification(id))]
-    if not atlas then
+    local offer = Icons[PointType.QuestOffer][Number(C_QuestInfoSystem.GetQuestClassification(id))]
+    local atlas, offerScale = offer, nil
+    if type(offer) == "table" then
+        atlas, offerScale = offer.atlas, offer.scale
+    end
+    if type(atlas) ~= "string" or atlas == "" then
         return
     end
     seen[id] = true
@@ -737,7 +731,10 @@ local function AddOffer(self, markers, info, seen, mapCache, showHidden, showCom
             return
         end
     end
-    self:AddMarker(markers, "offer:" .. id, info, info.questName, atlas, C.QUEST_PRIORITY, PointType.QuestOffer)
+    local marker = self:AddMarker(markers, "offer:" .. id, info, info.questName, atlas, C.QUEST_PRIORITY, PointType.QuestOffer)
+    if marker and offerScale and offerScale > 0 then
+        marker.iconWidth, marker.iconHeight = marker.iconWidth * offerScale, marker.iconHeight * offerScale
+    end
 end
 
 -- Собирает доступные задания на карте.
@@ -804,7 +801,7 @@ local function ApplyPOITexture(marker, textureIndex)
     local left, right, top, bottom = C_Minimap.GetPOITextureCoords(textureIndex)
     left, right, top, bottom = Number(left), Number(right), Number(top), Number(bottom)
     if left and right and top and bottom then
-        marker.texture = POI_ICONS
+        marker.texture = Icons[PointType.Graveyard].texture
         marker.texLeft, marker.texRight, marker.texTop, marker.texBottom = left, right, top, bottom
         Compass:UseTextureSize(marker)
     end

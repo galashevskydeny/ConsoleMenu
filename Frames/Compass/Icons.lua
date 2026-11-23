@@ -50,6 +50,9 @@ Compass.Icons = {
         backgroundFocused = "UI-QuestPoi-QuestNumber-SuperTracked", -- Жёлтый круг выбранного задания.
         bonusBackground = "worldquest-questmarker-epic", -- Пышный круг дополнительной цели.
         bonusBackgroundFocused = "worldquest-questmarker-epic-supertracked", -- Пышный круг выбранной дополнительной цели.
+        bonus = "Bonus-Objective-Star", -- Звезда дополнительной цели.
+        threat = "worldquest-icon-nzoth", -- Запасной символ угрозы.
+        completeDefault = "UI-QuestIcon-TurnIn-Normal", -- Обычный значок сдачи.
         -- Значок сдачи по классу, как на карте.
         complete = {
             [classification.Legendary] = "UI-QuestPoiLegendary-QuestBangTurnIn",
@@ -85,17 +88,20 @@ Compass.Icons = {
         [classification.Recurring] = "UI-QuestPoiRecurring-QuestBang",
         [classification.Meta] = "quest-wrapper-available",
         [classification.Calling] = "Quest-DailyCampaign-Available",
-        [classification.Campaign] = "Quest-Campaign-Available",
+        -- Значок взятия задания кампании чуть меньше остальных.
+        [classification.Campaign] = { atlas = "Quest-Campaign-Available", scale = 0.8 },
         [classification.Legendary] = "UI-QuestPoiLegendary-QuestBang",
         [classification.Important] = "importantavailablequesticon",
     },
-    -- Рамка элитного мирового задания.
+    -- Мировое задание: обычный символ, кристалл охоты и рамка элитного.
     [PointType.WorldQuest] = {
+        symbol = "Worldquest-icon", -- Обычный символ мирового задания.
+        prey = "worldquest-prey-crystal", -- Кристалл охоты.
         underlay = "worldquest-questmarker-dragon",
     },
     -- Распорядитель полётов.
     [PointType.FlightMaster] = {
-        scale = 1.2,
+        scale = 1.15,
     },
     -- Вход в подземелье.
     [PointType.Dungeon] = {
@@ -124,5 +130,17 @@ Compass.Icons = {
     [PointType.Waypoint] = {
         default = "Waypoint-MapPin-Untracked",
         tracked = "Waypoint-MapPin-Tracked",
+    },
+    -- Указание стражника.
+    [PointType.Directions] = "poi-traveldirections-arrow",
+    -- Укротитель боевых питомцев.
+    [PointType.PetTamer] = "worldquest-icon-petbattle",
+    -- Место раскопок.
+    [PointType.DigSite] = "worldquest-icon-archaeology",
+    -- Отслеживаемый предмет коллекции.
+    [PointType.Content] = "waypoint-mappin-minimap-untracked",
+    -- Кладбище: общая картинка значков, если у точки нет своего рисунка.
+    [PointType.Graveyard] = {
+        texture = "Interface/Minimap/POIIcons",
     },
 }
