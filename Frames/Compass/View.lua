@@ -101,6 +101,19 @@ function Compass:CreateView()
     self.detailCaption:SetMaxLines(1)
     self.detailCaption:SetJustifyH("CENTER")
     self.detailCaption:SetWordWrap(false)
+    -- Щелчок по половине строки сложности, когда она стоит вместо отметки «поблизости».
+    local detailHit = CreateFrame("Button", nil, detailFrame)
+    detailHit:SetPoint("CENTER", self.detailCaption, "CENTER")
+    detailHit:Hide()
+    detailHit:EnableMouse(false)
+    detailHit:RegisterForClicks("LeftButtonUp")
+    detailHit:SetScript("OnClick", function(self)
+        self.marker = Compass.detailMarker
+        self.difficultyInteractive = Compass.detailDifficultyInteractive
+        self.owner = self
+        Compass:ClickDifficulty(self)
+    end)
+    self.detailDifficultyHit = detailHit
     self:CreatePeek()
 end
 
@@ -514,8 +527,23 @@ local function ResetDetailState(self)
     self.detailAnimPending = false
 end
 
+-- Подгоняет щелчок под строку сложности и значок под ней.
+local function LayoutDetailDifficulty(self, interactive)
+    local below = Compass:LayoutDifficultyIcon(self, self.detailCaption, self.detailDifficultyID) or 0
+    self.detailDifficultyInteractive = Compass:PlaceDifficultyHit(
+        self.detailDifficultyHit,
+        self.detailCaption,
+        interactive,
+        below
+    )
+end
+
 -- Подставляет название и второстепенную строку без анимации.
 local function ApplyDetailText(self, marker, nearby)
+    local difficulty, interactive, difficultyID
+    if nearby then
+        difficulty, interactive, difficultyID = self:DifficultyCaption(marker)
+    end
     local distance = nearby and -1 or self:DisplayDistance(marker.distance)
     local kind = marker.kind
     if
@@ -523,18 +551,30 @@ local function ApplyDetailText(self, marker, nearby)
         and self.detailDistance == distance
         and self.detailKind == kind
         and self.detailNearby == nearby
+        and self.detailDifficulty == difficulty
+        and self.detailDifficultyID == difficultyID
     then
+        local hit = self.detailDifficultyHit
+        local hitShown = hit and hit:IsShown() and true or false
+        if self:DetailHitStale(interactive, hitShown) then
+            LayoutDetailDifficulty(self, interactive and true or false)
+        end
         return
     end
     self.detailTitle:SetText(marker.name)
     local typeLabel = self.L[kind]
     local second = nearby and self.L.NEARBY or self:FormatDistance(marker.distance)
-    if typeLabel then
+    if difficulty then
+        self.detailCaption:SetText(difficulty)
+    elseif typeLabel then
         self.detailCaption:SetText(self.L.DETAIL_F:format(typeLabel, second))
     else
         self.detailCaption:SetText(second)
     end
     self.detailName, self.detailDistance, self.detailKind, self.detailNearby = marker.name, distance, kind, nearby
+    self.detailDifficulty = difficulty
+    self.detailDifficultyID = difficultyID
+    LayoutDetailDifficulty(self, interactive and true or false)
 end
 
 -- Скрывает название и подпись под полосой.
@@ -550,10 +590,15 @@ function Compass:HideDetail(immediate)
         end
         self.detailShown = false
         self.detailName, self.detailDistance, self.detailKind, self.detailNearby = nil, nil, nil, nil
+        self.detailDifficulty = nil
+        self.detailDifficultyID = nil
+        LayoutDetailDifficulty(self, false)
         return
     end
     if self.detailShown then
         self.detailShown = false
+        -- Пока подпись гаснет, щелчок по ней уже не должен попадать в сложность.
+        LayoutDetailDifficulty(self, false)
         ConsoleMenu:AnimatedHide(self.detailFrame)
     end
 end
@@ -793,6 +838,7 @@ function Compass:Render(facing, live, elapsed)
         local centerIncoming = nearest
             and self:ShouldShowMarkerLabel(self.detailShown, nearestAlpha or 0)
         self:RefreshLabelShadow(centerIncoming or nearbyIncoming or reflow)
+        self:RefreshDifficultyControls()
         return
     end
     if #foci > 0 and blend > 0 then
@@ -839,5 +885,6 @@ function Compass:Render(facing, live, elapsed)
     local reflow = self.nearbyReflowPhase == "hide" or self.nearbyReflowPhase == "move"
     local centerIncoming = nearest and self:ShouldShowMarkerLabel(self.detailShown, nearestAlpha or 0)
     self:RefreshLabelShadow(centerIncoming or nearbyIncoming or reflow)
+    self:RefreshDifficultyControls()
     self.renderDirty, self.renderFacing = false, facing
 end

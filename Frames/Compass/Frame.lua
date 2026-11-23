@@ -48,6 +48,8 @@ local EVENTS = {
     "PVP_VEHICLE_INFO_UPDATED",
     "ARENA_OPPONENT_UPDATE",
     "SUPER_TRACKING_PATH_UPDATED",
+    "PLAYER_DIFFICULTY_CHANGED",
+    "PARTY_LEADER_CHANGED",
     "MODIFIER_STATE_CHANGED",
     "CVAR_UPDATE",
     "NAVIGATION_FRAME_CREATED",
@@ -146,6 +148,7 @@ function Compass:ApplyVisibility(hidden, resetMarkers)
             -- Значки, которые уже уходили, прячем сразу: иначе после боя они доиграют исчезновение.
             self:SettleMarkersForHide()
         end
+        self:RefreshDifficultyControls()
         ConsoleMenu:AnimatedHide(self.frame)
         if resetMarkers then
             if self.frame.fadeOut then
@@ -303,6 +306,15 @@ end
 
 -- Обрабатывает игровые события полосы.
 function Compass:OnEvent(event, payload)
+    if event == "PLAYER_DIFFICULTY_CHANGED" or event == "PARTY_LEADER_CHANGED" then
+        self.renderDirty = true
+        self:RefreshDifficultyControls()
+        return
+    end
+    if event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ENTERING_WORLD" then
+        self.renderDirty = true
+        self:RefreshDifficultyControls()
+    end
     if event == "MODIFIER_STATE_CHANGED" then
         if payload == "LALT" or payload == "RALT" then
             self:RefreshPeekModifier()
@@ -344,6 +356,26 @@ function ConsoleMenu:SetCompassFrame()
     if ConsoleMenuDB.hideMinimap ~= 2 then
         return
     end
+    if not Compass.difficultyHooks then
+        Compass.difficultyHooks = true
+        local applyContext = ConsoleMenu.ApplyContextUIChanges
+        if applyContext then
+            -- После пересборки подсказок строка сложности возвращается на место.
+            function ConsoleMenu:ApplyContextUIChanges(...)
+                applyContext(self, ...)
+                Compass:RefreshDifficultyControls(true)
+            end
+        end
+        local setGamePad = ConsoleMenu.SetGamePadActive
+        if setGamePad then
+            function ConsoleMenu:SetGamePadActive(active)
+                setGamePad(self, active)
+                if Compass.frame then
+                    Compass:RefreshDifficultyControls()
+                end
+            end
+        end
+    end
     if Compass.frame then
         return
     end
@@ -384,6 +416,7 @@ function ConsoleMenu:SetCompassFrame()
         Compass:HideDetail(true)
         Compass:HideAllNearbyLabels()
         Compass:SetLabelShadowShown(false, true)
+        Compass:RefreshDifficultyControls()
         Compass:RefreshTopCenterWidget()
     end)
     frame:SetScript("OnShow", function()

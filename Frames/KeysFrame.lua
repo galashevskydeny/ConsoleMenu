@@ -395,6 +395,52 @@ function ConsoleMenu:AddKeysFrameItem(binding, title, stackCount)
     end
 end
 
+-- Оставляет подсказку в списке, даже если пять мест уже заняты.
+-- Возвращает вытесненную строку, если ради новой пришлось убрать другую.
+function ConsoleMenu:EnsureKeysFrameItem(binding, title, stackCount)
+    self:AddKeysFrameItem(binding, title, stackCount)
+
+    local keysFrame = GetKeysFrame()
+    if not keysFrame then
+        return nil
+    end
+
+    for i = 1, maxItemsCount do
+        local item = keysFrame.Items[i]
+        if item and item.binding == binding and item.title == title then
+            return nil
+        end
+    end
+
+    local worst, worstPriority
+    for i = 1, maxItemsCount do
+        local item = keysFrame.Items[i]
+        if item then
+            local mainKey = ConsoleMenu:ParseBindingKey(item.binding)
+            local priority = (mainKey and gamepadButtonPriority[string.upper(mainKey)]) or unknownButtonPriority
+            if not CanShowKeyBinding(item.binding) then
+                priority = unknownButtonPriority + 1
+            end
+            if not worstPriority or priority > worstPriority then
+                worst = i
+                worstPriority = priority
+            end
+        end
+    end
+
+    if not worst then
+        return nil
+    end
+
+    local displaced = keysFrame.Items[worst]
+    keysFrame.Items[worst] = {
+        binding = binding,
+        title = title,
+        stackCount = stackCount,
+    }
+    return displaced
+end
+
 -- Проверяет, есть ли в списке подсказка с указанной клавишей
 function ConsoleMenu:CheckKeysFrameItem(binding)
     if not binding then return end

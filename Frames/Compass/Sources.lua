@@ -183,7 +183,7 @@ end
 function Compass:CollectMapPoints(markers)
     local C = self.Constants
     local seen, refreshAt = {}, math.huge
-    local entranceKind = {}
+    local entranceKind, entranceJournal = {}, {}
     local entrances = Readable(C_EncounterJournal.GetDungeonEntrancesForMap(self.mapID))
     if type(entrances) ~= "table" then
         entrances = nil
@@ -195,6 +195,10 @@ function Compass:CollectMapPoints(markers)
         local id = type(info) == "table" and Number(info.areaPoiID)
         if id then
             entranceKind[id] = EntranceKind(info)
+            local journalID = Number(info.journalInstanceID)
+            if journalID and journalID > 0 then
+                entranceJournal[id] = journalID
+            end
         end
     end
     for _, group in ipairs(POI_GROUPS) do
@@ -236,6 +240,9 @@ function Compass:CollectMapPoints(markers)
                             C.POI_PRIORITY,
                             kind
                         )
+                        if marker and entranceJournal[id] then
+                            marker.journalInstanceID = entranceJournal[id]
+                        end
                         if marker and eventAtlas then
                             ApplyEventPinArt(self, marker)
                         end
@@ -263,6 +270,9 @@ function Compass:CollectMapPoints(markers)
                 C.POI_PRIORITY,
                 entranceKind[id] or EntranceKind(info)
             )
+            if marker and entranceJournal[id] then
+                marker.journalInstanceID = entranceJournal[id]
+            end
             if not marker then
                 refreshAt = math.min(refreshAt, self.discoveryClock + POI_RETRY_INTERVAL)
             end

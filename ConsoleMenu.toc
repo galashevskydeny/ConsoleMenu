@@ -47,6 +47,7 @@ Frames/Compass/Peek.lua
 Frames/Compass/View.lua
 Frames/Compass/Discovery.lua
 Frames/Compass/Sources.lua
+Frames/Compass/Difficulty.lua
 Frames/Compass/Frame.lua
 Frames/FastTravelFrame.lua
 Frames/Subtitles/Shared.lua

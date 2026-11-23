@@ -88,6 +88,7 @@ local function SourceChanged(self, previous, markers)
             or old.destination.mapID ~= marker.destination.mapID
             or old.destination.x ~= marker.destination.x
             or old.destination.y ~= marker.destination.y
+            or old.journalInstanceID ~= marker.journalInstanceID
         then
             return true
         end

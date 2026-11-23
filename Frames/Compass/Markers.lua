@@ -257,6 +257,12 @@ local function HideNearbyLabels(button)
     end
     button.labelShown, button.labelName, button.labelCaption = false, nil, nil
     button.labelX, button.labelY = nil, nil
+    button.difficultyInteractive = false
+    local hit = button.difficultyHit
+    if hit then
+        hit:Hide()
+        hit:EnableMouse(false)
+    end
     ApplyNearbyLabelColors(button)
 end
 
@@ -734,6 +740,17 @@ function Compass:CreateMarkerPool()
         button.caption:SetJustifyH("CENTER")
         button.caption:SetWordWrap(true)
         button.caption:SetNonSpaceWrap(true)
+        -- Щелчок по половине строки сложности. Сама полоса мышь не принимает.
+        local hit = CreateFrame("Button", nil, labelFrame)
+        hit:SetPoint("CENTER", button.caption, "CENTER")
+        hit:Hide()
+        hit:EnableMouse(false)
+        hit:RegisterForClicks("LeftButtonUp")
+        hit.owner = button
+        hit:SetScript("OnClick", function(self)
+            Compass:ClickDifficulty(self)
+        end)
+        button.difficultyHit = hit
         button:Hide()
         button.renderShown = false
         RestoreMarkerTextures(button)
@@ -837,12 +854,23 @@ local function PlaceNearbyRow(list, firstX, step)
 end
 
 -- Собирает второстепенную подпись близкой точки.
+-- У входа в подземелье или рейд на этом месте стоит сложность.
 local function NearbyCaptionText(self, marker)
+    local difficulty, interactive, difficultyID = self:DifficultyCaption(marker)
+    if difficulty then
+        return difficulty, interactive and true or false, difficultyID
+    end
     local typeLabel = self.L[marker.kind]
     if typeLabel then
-        return self.L.DETAIL_F:format(typeLabel, self.L.NEARBY)
+        return self.L.DETAIL_F:format(typeLabel, self.L.NEARBY), false
     end
-    return self.L.NEARBY
+    return self.L.NEARBY, false
+end
+
+-- Подгоняет область щелчка под строку сложности и значок под ней.
+local function LayoutDifficultyHit(button, interactive)
+    local below = Compass:LayoutDifficultyIcon(button, button.caption, button.difficultyID) or 0
+    Compass:PlaceDifficultyHit(button.difficultyHit, button.caption, interactive, below)
 end
 
 -- Оформляет название и подпись на значке.
@@ -2064,6 +2092,8 @@ function Compass:RenderMarker(button, marker, x, alpha, markerY, outline, scale)
     local hideForReflow = reflow == "hide" or reflow == "move"
     local wantLabels = false
     local handoff = false
+    button.difficultyReady = false
+    button.difficultyID = nil
     if arrived then
         local slotWidth = self.nearbyDisplayWidth or self.nearbySlotWidth
         if not slotWidth or slotWidth <= 0 then
@@ -2077,7 +2107,9 @@ function Compass:RenderMarker(button, marker, x, alpha, markerY, outline, scale)
             button.title:SetText(marker.name or "")
             button.labelName = marker.name
         end
-        local caption = NearbyCaptionText(self, marker)
+        local caption, interactive, difficultyID = NearbyCaptionText(self, marker)
+        button.difficultyReady = interactive and true or false
+        button.difficultyID = difficultyID
         if button.labelCaption ~= caption then
             button.caption:SetText(caption)
             button.labelCaption = caption
@@ -2141,6 +2173,9 @@ function Compass:RenderMarker(button, marker, x, alpha, markerY, outline, scale)
             SetNearbyLabelsShown(button, false)
         end
     end
+    local interactive = button.difficultyReady and wantLabels and button.labelShown and true or false
+    button.difficultyInteractive = interactive
+    LayoutDifficultyHit(button, interactive)
     if not button.renderShown and not button.leaving then
         if MarkerHoldsFade(self, marker) then
             return false
