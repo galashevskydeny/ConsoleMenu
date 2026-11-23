@@ -91,7 +91,6 @@ Compass.Constants = {
     MARKER_ICON_SUBLEVEL = 2,
     MARKER_BACKGROUND_SUBLEVEL = 1, -- Круг под символом.
     MARKER_SHADOW_SUBLEVEL = 0, -- Обводка по внешнему силуэту.
-    EVENT_PIN_ICON_SCALE = 0.72, -- Символ события чуть меньше круга, как на карте.
     TRACKED_GLOW_ATLAS = "housing-basic-panel-gradient-header-bg",
     TRACKED_GLOW_WIDTH_SCALE = 9, -- Ширина подсветки относительно запасного размера значка.
     TRACKED_GLOW_HEIGHT_SCALE = 2.5, -- Высота подсветки относительно запасного размера значка.
@@ -152,9 +151,6 @@ Compass.Constants.MARKER_ART_FIELDS = {
     "questComplete",
     "questClassification",
 }
-
--- Размер значка по имени атласа, если родной рисунок не подходит для полосы.
-Compass.Constants.MARKER_ATLAS_SIZES = {}
 
 -- Квадраты дальности входа и выхода в ярдах, чтобы не извлекать корень на каждом кадре.
 do

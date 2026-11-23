@@ -18,6 +18,10 @@ Compass.PointType = {
     Race = "race",
     QuestHub = "questHub",
     Delve = "delve",
+    Dungeon = "dungeon",
+    Raid = "raid",
+    Decor = "decor",
+    Rostrum = "rostrum",
     Poi = "poi",
     Waypoint = "waypoint",
     Directions = "directions",
@@ -36,6 +40,7 @@ Compass.PointType = {
 local PointType = Compass.PointType
 
 -- Рисунки по типу точки. Одна строка — единственный рисунок, таблица — несколько.
+-- У записи можно указать длину длинной стороны символа и множитель к родному размеру.
 Compass.Icons = {
     -- Задание: символ хода, круги и значок сдачи.
     [PointType.Quest] = {
@@ -88,8 +93,29 @@ Compass.Icons = {
     [PointType.WorldQuest] = {
         underlay = "worldquest-questmarker-dragon",
     },
+    -- Распорядитель полётов.
+    [PointType.FlightMaster] = {
+        scale = 1.2,
+    },
+    -- Вход в подземелье.
+    [PointType.Dungeon] = {
+        scale = 1.1,
+    },
+    -- Вход в рейд.
+    [PointType.Raid] = {
+        scale = 1.1,
+    },
+    -- Специалист по декору.
+    [PointType.Decor] = {
+        scale = 0.9,
+    },
+    -- Постамент трансформации.
+    [PointType.Rostrum] = {
+        scale = 0.75,
+    },
     -- Событие: круг и запасной символ.
     [PointType.Event] = {
+        scale = 0.72, -- Символ чуть меньше круга, как на карте.
         background = "worldquest-questmarker-epic",
         backgroundFocused = "worldquest-questmarker-epic-supertracked",
         symbol = "UI-EventPoi-Horn-big",

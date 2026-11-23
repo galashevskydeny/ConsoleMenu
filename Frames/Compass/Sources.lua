@@ -127,9 +127,25 @@ local function POIRefreshInterval(id)
     return seconds and seconds > 0 and seconds or POI_RETRY_INTERVAL
 end
 
+-- Специалист по декору узнаётся по рисунку точки интереса.
+local function IsDecorVendor(atlas)
+    return type(atlas) == "string" and atlas:lower():find("housing-decor-vendor", 1, true) ~= nil
+end
+
+-- Постамент трансформации узнаётся по рисунку точки интереса.
+local function IsRostrum(atlas)
+    return type(atlas) == "string" and atlas:lower():find("dragon-rostrum", 1, true) ~= nil
+end
+
 -- Определяет тип особой метки по атласу.
 local function VignetteKind(info)
     local atlas = Readable(info.atlasName)
+    if IsRostrum(atlas) then
+        return PointType.Rostrum
+    end
+    if IsDecorVendor(atlas) then
+        return PointType.Decor
+    end
     atlas = type(atlas) == "string" and atlas:lower() or ""
     if Number(info.type) == Enum.VignetteType.Treasure or atlas:find("^vignetteloot") then
         return PointType.Treasure
@@ -151,26 +167,46 @@ local function EventPinAtlas(info)
     end
 end
 
--- Ставит событию пышный круг и уменьшенный символ, как на карте.
+-- Ставит событию пышный круг. Размер символа берётся из записи типа.
 local function ApplyEventPinArt(self, marker)
-    local C = self.Constants
-    local innerWidth, innerHeight = self.AtlasSize(marker.atlas)
-    local scale = C.EVENT_PIN_ICON_SCALE
     self:ApplyQuestPinArt(
         marker,
         marker.atlas,
         Icons[PointType.Event].background,
         nil,
-        innerWidth * scale,
-        innerHeight * scale,
+        nil,
+        nil,
         Icons[PointType.Event].backgroundFocused
     )
+end
+
+-- Рейд или подземелье по рисунку входа.
+local function EntranceKind(info)
+    local atlas = Readable(info.atlasName)
+    if type(atlas) == "string" and atlas:lower():find("raid", 1, true) then
+        return PointType.Raid
+    end
+    return PointType.Dungeon
 end
 
 -- Собирает точки интереса, события, гонки, вылазки и входы. Центры заданий отбрасываются.
 function Compass:CollectMapPoints(markers)
     local C = self.Constants
     local seen, refreshAt = {}, math.huge
+    local entranceKind = {}
+    local entrances = Readable(C_EncounterJournal.GetDungeonEntrancesForMap(self.mapID))
+    if type(entrances) ~= "table" then
+        entrances = nil
+        refreshAt = math.min(refreshAt, self.discoveryClock + POI_RETRY_INTERVAL)
+    end
+    self:DiscoveryCheckpoint()
+    for _, info in ipairs(entrances or {}) do
+        info = Readable(info)
+        local id = type(info) == "table" and Number(info.areaPoiID)
+        if id then
+            entranceKind[id] = EntranceKind(info)
+        end
+    end
     for _, group in ipairs(POI_GROUPS) do
         local ids = Readable(group.query(self.mapID))
         if type(ids) ~= "table" then
@@ -188,9 +224,16 @@ function Compass:CollectMapPoints(markers)
                     local info = Readable(C_AreaPoiInfo.GetAreaPOIInfo(self.mapID, id))
                     local marker
                     if type(info) == "table" then
-                        local atlas = info.atlasName
+                        local atlas = Readable(info.atlasName)
                         local eventAtlas
-                        if group.kind == PointType.Event then
+                        local kind = group.kind
+                        if kind == PointType.Poi and entranceKind[id] then
+                            kind = entranceKind[id]
+                        elseif kind == PointType.Poi and IsDecorVendor(atlas) then
+                            kind = PointType.Decor
+                        elseif kind == PointType.Poi and IsRostrum(atlas) then
+                            kind = PointType.Rostrum
+                        elseif kind == PointType.Event then
                             eventAtlas = EventPinAtlas(info)
                             atlas = eventAtlas
                         end
@@ -201,7 +244,7 @@ function Compass:CollectMapPoints(markers)
                             info.name,
                             atlas,
                             C.POI_PRIORITY,
-                            group.kind
+                            kind
                         )
                         if marker and eventAtlas then
                             ApplyEventPinArt(self, marker)
@@ -214,12 +257,6 @@ function Compass:CollectMapPoints(markers)
             self:DiscoveryCheckpoint()
         end
     end
-    local entrances = Readable(C_EncounterJournal.GetDungeonEntrancesForMap(self.mapID))
-    if type(entrances) ~= "table" then
-        entrances = nil
-        refreshAt = math.min(refreshAt, self.discoveryClock + POI_RETRY_INTERVAL)
-    end
-    self:DiscoveryCheckpoint()
     for _, info in ipairs(entrances or {}) do
         info = Readable(info)
         local id = type(info) == "table" and Number(info.areaPoiID)
@@ -234,7 +271,7 @@ function Compass:CollectMapPoints(markers)
                 info.name,
                 info.atlasName,
                 C.POI_PRIORITY,
-                PointType.Poi
+                entranceKind[id] or EntranceKind(info)
             )
             if not marker then
                 refreshAt = math.min(refreshAt, self.discoveryClock + POI_RETRY_INTERVAL)
@@ -359,7 +396,8 @@ local function AddQuest(self, markers, questID, position, watched, seen, taskOnl
         marker.questClassification = markerClassification
         self:ApplyQuestPinArt(marker, atlas, backgroundAtlas, underlayAtlas, innerWidth, innerHeight, focusedBackground)
         if markerProgress then
-            marker.iconWidthFocused, marker.iconHeightFocused = self.AtlasSize(Icons[PointType.Quest].progressFocused)
+            marker.iconWidthFocused, marker.iconHeightFocused =
+                self.FitIconSize(marker.kind, self.AtlasSize(Icons[PointType.Quest].progressFocused))
         end
         seen[questID] = true
     end

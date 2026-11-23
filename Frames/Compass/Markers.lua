@@ -1554,7 +1554,7 @@ local function MarkerDisplayArt(marker)
     end
     if marker.navigation and marker.kind == Compass.PointType.Waypoint then
         atlas = Compass.Icons[Compass.PointType.Waypoint].tracked
-        iconWidth, iconHeight = Compass.AtlasSize(atlas)
+        iconWidth, iconHeight = Compass.FitIconSize(marker.kind, Compass.AtlasSize(atlas))
     end
     if marker.navigation and marker.backgroundAtlasFocused then
         background = marker.backgroundAtlasFocused

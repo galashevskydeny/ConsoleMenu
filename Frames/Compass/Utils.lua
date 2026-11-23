@@ -170,7 +170,7 @@ function Compass:RefreshNavigationHide(force)
     return true
 end
 
--- Возвращает ширину и высоту значка по атласу с учётом заданного размера или запасной величины.
+-- Возвращает ширину и высоту рисунка или запасной размер, если рисунок их не сообщил.
 function Compass.AtlasSize(atlas)
     local fallback = Compass.Constants.ICON_SIZE
     if type(atlas) ~= "string" or atlas == "" then
@@ -184,12 +184,24 @@ function Compass.AtlasSize(atlas)
     if not width or not height or width <= 0 or height <= 0 then
         width, height = fallback, fallback
     end
-    local size = Compass.Constants.MARKER_ATLAS_SIZES[atlas:lower()]
+    return width, height
+end
+
+-- Подгоняет символ под размер его типа и сохраняет пропорции. Круг и рамка не меняются.
+function Compass.FitIconSize(kind, width, height)
+    local icons = kind and Compass.Icons[kind]
+    if type(icons) ~= "table" or not width or not height or width <= 0 or height <= 0 then
+        return width, height
+    end
+    local scale = Compass.Number(icons.scale)
+    if scale and scale > 0 then
+        width, height = width * scale, height * scale
+    end
+    local size = Compass.Number(icons.size)
     if not size or size <= 0 then
         return width, height
     end
-    local longest = math.max(width, height)
-    local fit = size / longest
+    local fit = size / math.max(width, height)
     return width * fit, height * fit
 end
 
@@ -221,11 +233,10 @@ function Compass:ApplyQuestPinArt(marker, innerAtlas, backgroundAtlas, underlayA
     end
     if type(innerAtlas) == "string" and innerAtlas ~= "" then
         marker.atlas = innerAtlas
-        if innerWidth and innerHeight and innerWidth > 0 and innerHeight > 0 then
-            marker.iconWidth, marker.iconHeight = innerWidth, innerHeight
-        else
-            marker.iconWidth, marker.iconHeight = self.AtlasSize(innerAtlas)
+        if not (innerWidth and innerHeight and innerWidth > 0 and innerHeight > 0) then
+            innerWidth, innerHeight = self.AtlasSize(innerAtlas)
         end
+        marker.iconWidth, marker.iconHeight = self.FitIconSize(marker.kind, innerWidth, innerHeight)
     end
     if type(backgroundAtlas) == "string" and backgroundAtlas ~= "" then
         marker.backgroundAtlas = backgroundAtlas
@@ -257,7 +268,7 @@ function Compass:AddMarker(markers, key, position, name, atlas, priority, kind, 
     if type(atlas) ~= "string" or atlas == "" then
         atlas = Compass.Icons[Compass.PointType.Waypoint].default
     end
-    local iconWidth, iconHeight = self.AtlasSize(atlas)
+    local iconWidth, iconHeight = self.FitIconSize(kind, self.AtlasSize(atlas))
     local marker = {
         key = key,
         x = x,
