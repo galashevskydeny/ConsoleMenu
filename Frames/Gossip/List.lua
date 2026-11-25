@@ -37,6 +37,51 @@ function Gossip.CreateScrollBox()
 
     local extentRefreshQueued = false
 
+    -- Ставит основную надпись и подпись так, чтобы обе строки сидели по центру значка.
+    local function PlaceOptionText(frame)
+        local text = frame.text
+        if not text then
+            return
+        end
+
+        local caption = frame.caption
+        local captionText = caption and caption:GetText()
+        local captionShown = captionText and captionText ~= ""
+        local lift = 0
+        if captionShown then
+            local captionHeight = caption:GetStringHeight() or 0
+            if captionHeight <= 1 then
+                captionHeight = Gossip.captionFontSize
+            end
+            lift = (captionHeight + Gossip.captionGap) / 2
+        end
+
+        text:ClearAllPoints()
+        text:SetPoint("LEFT", frame.icon, "RIGHT", Gossip.sectionPadding, lift)
+        text:SetPoint("RIGHT", frame, "RIGHT", -Gossip.sectionPadding, lift)
+
+        if caption then
+            caption:ClearAllPoints()
+            if captionShown then
+                caption:SetPoint("TOPLEFT", text, "BOTTOMLEFT", 0, -Gossip.captionGap)
+                caption:SetPoint("TOPRIGHT", text, "BOTTOMRIGHT", 0, -Gossip.captionGap)
+                caption:Show()
+            else
+                caption:Hide()
+            end
+        end
+
+        if frame.bg then
+            frame.bg:ClearAllPoints()
+            frame.bg:SetPoint("TOPLEFT", text, "TOPLEFT", 0, 20)
+            if captionShown then
+                frame.bg:SetPoint("BOTTOMRIGHT", caption, "BOTTOMRIGHT", 0, -20)
+            else
+                frame.bg:SetPoint("BOTTOMRIGHT", text, "BOTTOMRIGHT", 0, -20)
+            end
+        end
+    end
+
     -- Перестроить список, когда высота пункта уточнилась по видимому тексту.
     local function RefreshOptionExtents()
         if extentRefreshQueued then
@@ -88,7 +133,13 @@ function Gossip.CreateScrollBox()
             return
         end
 
-        if Gossip.OptionTextWrapPending(fontString) and not elementData.extentRetriedAgain then
+        local caption = frame.caption
+        local captionText = caption and caption:GetText()
+        local wrapPending = Gossip.OptionTextWrapPending(fontString)
+        if not wrapPending and captionText and captionText ~= "" then
+            wrapPending = Gossip.OptionTextWrapPending(caption)
+        end
+        if wrapPending and not elementData.extentRetriedAgain then
             elementData.extentRetriedAgain = true
             C_Timer.After(0, function()
                 if frame.optionData ~= elementData then
@@ -100,7 +151,8 @@ function Gossip.CreateScrollBox()
         end
 
         elementData.extentLocked = true
-        local extent = Gossip.ExtentForLabel(fontString)
+        PlaceOptionText(frame)
+        local extent = Gossip.ExtentForLabel(fontString, caption)
         if math.abs((elementData.extent or Gossip.sectionHeight) - extent) <= 1 then
             return
         end
@@ -113,6 +165,24 @@ function Gossip.CreateScrollBox()
     -- Сравнение пунктов разговора по порядку клиента.
     local function SortGossipOptions(left, right)
         return (left.orderIndex or 0) < (right.orderIndex or 0)
+    end
+
+    -- Пункт разговора: текст в последних круглых скобках уходит в подпись.
+    local function GossipOptionEntry(option)
+        local name = option.name
+        local caption
+        local readable = Gossip.Readable(name)
+        if readable then
+            name, caption = Gossip.SplitOptionCaption(readable)
+        end
+        return {
+            type = "gossip",
+            name = name,
+            caption = caption,
+            icon = option.overrideIconID or option.icon,
+            gossipOptionID = option.gossipOptionID,
+            orderIndex = option.orderIndex,
+        }
     end
 
     -- Заполнение меню разговора.
@@ -136,13 +206,7 @@ function Gossip.CreateScrollBox()
         local options = C_GossipInfo.GetOptions() or {}
         table.sort(options, SortGossipOptions)
         for _, option in ipairs(options) do
-            DataProvider:Insert({
-                type = "gossip",
-                name = option.name,
-                icon = option.overrideIconID or option.icon,
-                gossipOptionID = option.gossipOptionID,
-                orderIndex = option.orderIndex,
-            })
+            DataProvider:Insert(GossipOptionEntry(option))
         end
 
         local reputationInfo = C_GossipInfo.GetFriendshipReputation(0)
@@ -282,29 +346,47 @@ function Gossip.CreateScrollBox()
 
         if not frame.text then
             frame.text = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-            frame.text:SetPoint("LEFT", frame.icon, "RIGHT", Gossip.sectionPadding, 0)
-            frame.text:SetPoint("RIGHT", -Gossip.sectionPadding, 0)
             frame.text:SetJustifyH("LEFT")
             frame.text:SetJustifyV("MIDDLE")
+        end
+
+        if not frame.caption then
+            frame.caption = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+            frame.caption:SetJustifyH("LEFT")
+            frame.caption:SetJustifyV("TOP")
+            frame.caption:Hide()
         end
 
         frame.text:SetFont(Gossip.fontName, Gossip.itemFontSize, "OUTLINE")
         frame.text:SetWordWrap(true)
         frame.text:SetNonSpaceWrap(true)
-        frame.text:SetText(data.name)
+        frame.text:SetText(data.name or "")
         frame.text:SetTextColor(1, 0.976, 0.855)
 
+        frame.caption:SetFont(Gossip.fontName, Gossip.captionFontSize, "OUTLINE")
+        frame.caption:SetWordWrap(true)
+        frame.caption:SetNonSpaceWrap(true)
+        local captionColor = Gossip.captionColor
+        frame.caption:SetTextColor(captionColor.r, captionColor.g, captionColor.b, Gossip.captionAlpha)
+        if data.caption and data.caption ~= "" then
+            frame.caption:SetText(data.caption)
+            frame.caption:Show()
+        else
+            frame.caption:SetText("")
+            frame.caption:Hide()
+        end
+
         frame.optionData = data
-        frame:SetHeight(data.extent or Gossip.sectionHeight)
-        SyncOptionExtent(frame, data, false)
 
         if not frame.bg then
             frame.bg = frame:CreateTexture(nil, "BACKGROUND")
-            frame.bg:SetPoint("TOPLEFT", frame.text, "TOPLEFT", 0, 20)
-            frame.bg:SetPoint("BOTTOMRIGHT", frame.text, "BOTTOMRIGHT", 0, -20)
             frame.bg:SetAtlas("Garr_BuildingInfoShadow")
             frame.bg:Hide()
         end
+
+        PlaceOptionText(frame)
+        frame:SetHeight(data.extent or Gossip.sectionHeight)
+        SyncOptionExtent(frame, data, false)
 
         -- Подсветка выбранной строки.
         function frame:SetFocused(isFocused)
