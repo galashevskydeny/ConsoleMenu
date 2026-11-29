@@ -150,7 +150,7 @@ function ConsoleMenu:PlayFadeIn(frame)
 end
 
 function ConsoleMenu:PlayFadeOut(frame)
-    if frame:GetAlpha() ~= 1 then return end
     if not frame or not frame.fadeOut then return end
+    if frame:GetAlpha() ~= 1 then return end
     frame.fadeOut:Play()
 end

@@ -171,6 +171,9 @@ end
 
 -- Создание фона
 local function createBackground()
+    if not CharacterFrame or not NineSliceUtil or not NineSliceUtil.ApplyLayoutByName then
+        return
+    end
     if not _G["CharacterFrameNewBG"] then
         -- Создаем фрейм и применяем шаблон PerksProgramProductsPanelTemplate
         local frame = CreateFrame("Frame", "CharacterFrameNewBG", CharacterFrame, "BackdropTemplate")

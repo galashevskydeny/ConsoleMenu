@@ -62,6 +62,9 @@ end
 
 -- Отключает фрейм игрока (PlayerFrame)
 local function DisablePlayerFrame()
+    if not PlayerFrame then
+        return
+    end
     PlayerFrame:Hide()
     PlayerFrame:SetAlpha(0.0)
     PlayerFrame:UnregisterAllEvents()
@@ -70,12 +73,16 @@ end
 
 -- Скрывает фрейм игрока (PlayerFrame)
 function ConsoleMenu:HidePlayerFrame()
-    PlayerFrame:SetAlpha(0.0)
+    if PlayerFrame then
+        PlayerFrame:SetAlpha(0.0)
+    end
 end
 
 -- Показывает фрейм игрока (PlayerFrame)
 function ConsoleMenu:ShowPlayerFrame()
-    PlayerFrame:SetAlpha(1.0)
+    if PlayerFrame then
+        PlayerFrame:SetAlpha(1.0)
+    end
 end
 
 -- Отключает полосу заклинаний игрока (PlayerCastingBarFrame)
@@ -195,6 +202,9 @@ end
 
 -- Скрывает фрейм группы (CompactPartyFrame)
 local function HideCompactPartyFrame()
+    if not CompactPartyFrame then
+        return
+    end
     CompactPartyFrame:Hide()
     CompactPartyFrame:SetAlpha(0.0)
     RegisterStateDriver(CompactPartyFrame, "visibility", "hide")
@@ -202,6 +212,9 @@ end
 
 -- Скрывает фрейм рейда (CompactRaidFrameContainer)
 local function HideCompactRaidFrame()
+    if not CompactRaidFrameContainer then
+        return
+    end
     CompactRaidFrameContainer:Hide()
     CompactRaidFrameContainer:SetAlpha(0.0)
     RegisterStateDriver(CompactRaidFrameContainer, "visibility", "hide")

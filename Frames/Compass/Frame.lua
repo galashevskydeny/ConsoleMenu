@@ -435,9 +435,12 @@ function ConsoleMenu:SetCompassFrame()
     local events = CreateFrame("Frame")
     Compass.events = events
     for _, eventName in ipairs(EVENTS) do
-        events:RegisterEvent(eventName)
+        ConsoleMenu:RegisterFrameEvent(events, eventName)
     end
-    events:RegisterUnitEvent("UNIT_PHASE", "player")
+    if not C_EventUtils or not C_EventUtils.IsEventValid or C_EventUtils.IsEventValid("UNIT_PHASE") then
+        -- Событие фазы привязано к персонажу и есть не в каждом клиенте.
+        events:RegisterUnitEvent("UNIT_PHASE", "player")
+    end
     events:SetScript("OnEvent", function(_, event, payload)
         Compass:OnEvent(event, payload)
     end)

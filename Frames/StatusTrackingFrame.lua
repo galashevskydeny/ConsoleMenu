@@ -191,13 +191,42 @@ local function AnimateNotificationProgress(notification, fromValue)
     lastProgressByType[notification.type] = toValue
 end
 
+-- Число скрыто клиентом: его нельзя складывать и сравнивать.
+local function IsHiddenNumber(value)
+    return value ~= nil and issecretvalue and issecretvalue(value)
+end
+
 -- Запоминает текущий опыт, чтобы первая анимация шла от него, а не от нуля.
 local function SeedExperienceProgress()
-    local maxXP = UnitXPMax("player")
-    if not maxXP or maxXP == 0 then
+    if not UnitXP or not UnitXPMax then
         return
     end
-    lastProgressByType.Experience = UnitXP("player") / maxXP * 100
+    local maxXP = UnitXPMax("player")
+    local currentXP = UnitXP("player")
+    if IsHiddenNumber(maxXP) or IsHiddenNumber(currentXP) or not maxXP or maxXP == 0 then
+        return
+    end
+    lastProgressByType.Experience = currentXP / maxXP * 100
+end
+
+-- Собирает числа опыта, если их можно сложить. Иначе уведомление не строится.
+local function ReadExperience(level)
+    if not UnitXP or not UnitXPMax or not GameRulesUtil or not GameRulesUtil.GetEffectiveMaxLevelForPlayer then
+        return nil
+    end
+    if level == nil or IsHiddenNumber(level) then
+        return nil
+    end
+    local levelCap = GameRulesUtil.GetEffectiveMaxLevelForPlayer()
+    if levelCap == nil or IsHiddenNumber(levelCap) or level >= levelCap then
+        return nil
+    end
+    local value = UnitXP("player")
+    local max = UnitXPMax("player")
+    if IsHiddenNumber(value) or IsHiddenNumber(max) then
+        return nil
+    end
+    return value, max, level, level + 1
 end
 
 -- Заполняет подписи и значок полосы статуса данными снимка.
@@ -432,58 +461,53 @@ function ConsoleMenu:SetStatusTrackingFrame()
 
     frame:RegisterEvent("PLAYER_LEVEL_CHANGED")
     frame:RegisterEvent("PLAYER_XP_UPDATE")
-    frame:RegisterEvent("HOUSE_LEVEL_FAVOR_UPDATED")
+    ConsoleMenu:RegisterFrameEvent(frame, "HOUSE_LEVEL_FAVOR_UPDATED")
     frame:RegisterEvent("PLAYER_REGEN_DISABLED")
     frame:RegisterEvent("PLAYER_REGEN_ENABLED")
 
     local function OnStatusTrackingFrameEvent(self, event, ...)
         if event == "PLAYER_LEVEL_CHANGED" then
-            local min = 0
-            local max = UnitXPMax("player")
-            local value = UnitXP("player")
-
-            local from
-            local to
-
-            local _, newLevel, _ = ...
-
-            if newLevel < GameRulesUtil.GetEffectiveMaxLevelForPlayer() then
-                from = newLevel
-                to = newLevel + 1
-            else
+            local _, newLevel = ...
+            local value, max, from, to = ReadExperience(newLevel)
+            if value == nil then
                 return
             end
 
-            AddNotification("Experience", from, to, nil, value, min, max)
+            AddNotification("Experience", from, to, nil, value, 0, max)
         elseif event == "PLAYER_XP_UPDATE" then
-            local min = 0
-            local max = UnitXPMax("player")
-            local value = UnitXP("player")
-
-            local from
-            local to
-
-            local level = UnitLevel("player")
-
-            if level < GameRulesUtil.GetEffectiveMaxLevelForPlayer() then
-                from = level
-                to = level + 1
-            else
+            local level = UnitLevel and UnitLevel("player")
+            local value, max, from, to = ReadExperience(level)
+            if value == nil then
                 return
             end
 
-            AddNotification("Experience", from, to, nil, value, min, max)
-        elseif event == "HOUSE_LEVEL_FAVOR_UPDATED" then 
-            local min = 0
+            AddNotification("Experience", from, to, nil, value, 0, max)
+        elseif event == "HOUSE_LEVEL_FAVOR_UPDATED" then
+            if not C_Housing or not C_Housing.GetHouseLevelFavorForLevel then
+                return
+            end
 
             local houseLevelFavor = ...
+            if type(houseLevelFavor) ~= "table" or IsHiddenNumber(houseLevelFavor) then
+                return
+            end
+
             local currentLevel = houseLevelFavor.houseLevel
-            local value = houseLevelFavor.houseFavor
+            local favor = houseLevelFavor.houseFavor
+            if currentLevel == nil or favor == nil or IsHiddenNumber(currentLevel) or IsHiddenNumber(favor) then
+                return
+            end
 
-            local value = value - C_Housing.GetHouseLevelFavorForLevel(currentLevel)
-            local max = C_Housing.GetHouseLevelFavorForLevel(currentLevel+1) - C_Housing.GetHouseLevelFavorForLevel(currentLevel)
+            local currentThreshold = C_Housing.GetHouseLevelFavorForLevel(currentLevel)
+            local nextThreshold = C_Housing.GetHouseLevelFavorForLevel(currentLevel + 1)
+            if currentThreshold == nil or nextThreshold == nil
+                or IsHiddenNumber(currentThreshold) or IsHiddenNumber(nextThreshold) then
+                return
+            end
 
-            AddNotification("HouseFavor", currentLevel, currentLevel + 1, nil, value, min, max)
+            local value = favor - currentThreshold
+            local max = nextThreshold - currentThreshold
+            AddNotification("HouseFavor", currentLevel, currentLevel + 1, nil, value, 0, max)
         elseif event == "PLAYER_REGEN_DISABLED" then
             HideForCombat()
         elseif event == "PLAYER_REGEN_ENABLED" then
