@@ -350,7 +350,7 @@ function ConsoleMenu:InitializeMainActionBar()
     end
 
     for eventName in pairs(eventHandlers) do
-        frame:RegisterEvent(eventName)
+        ConsoleMenu:RegisterFrameEvent(frame, eventName)
     end
 
     frame:SetScript("OnEvent", function(self, event, ...)

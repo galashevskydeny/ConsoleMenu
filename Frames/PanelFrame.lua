@@ -416,7 +416,7 @@ function ConsoleMenu:SetPanelFrame()
     PanelFrame:RegisterUnitEvent("UNIT_SPELLCAST_START", "player") -- Игрок начал каст
     PanelFrame:RegisterUnitEvent("UNIT_SPELLCAST_SENT", "player") -- Игрок отправил каст
     PanelFrame:RegisterEvent("GAME_PAD_ACTIVE_CHANGED") -- Событие изменения режима геймпада
-    PanelFrame:RegisterEvent("TRANSMOG_DISPLAYED_OUTFIT_CHANGED") -- Событие изменения отображаемого наряда
+    ConsoleMenu:RegisterFrameEvent(PanelFrame, "TRANSMOG_DISPLAYED_OUTFIT_CHANGED") -- Смена отображаемого облика
     PanelFrame:RegisterEvent("COMPANION_UPDATE") -- Событие изменения питомца
 
     PanelFrame:SetScript("OnEvent", function(self, event, ...)

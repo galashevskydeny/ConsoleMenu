@@ -919,7 +919,7 @@ function ConsoleMenu:SetNotificationFrame()
     frame:RegisterEvent("CHAT_MSG_MONEY")
     frame:RegisterEvent("CHAT_MSG_COMBAT_FACTION_CHANGE")
     frame:RegisterEvent("CURRENCY_DISPLAY_UPDATE")
-    frame:RegisterEvent("PERKS_PROGRAM_CURRENCY_AWARDED")
+    ConsoleMenu:RegisterFrameEvent(frame, "PERKS_PROGRAM_CURRENCY_AWARDED")
     frame:RegisterEvent("UPDATE_PENDING_MAIL")
 
     frame:RegisterEvent("ZONE_CHANGED_NEW_AREA")

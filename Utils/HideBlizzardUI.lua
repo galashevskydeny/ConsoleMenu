@@ -106,35 +106,31 @@ local function HideMinimapPlayerCoords()
     SetCVar("minimapShowPlayerCoords", "0")
 end
 
+-- Скрывает рамку, если она есть в этом клиенте, и не даёт показать её снова.
+local function HideFrame(frame)
+    if not frame then
+        return
+    end
+    frame:Hide()
+    RegisterStateDriver(frame, "visibility", "hide")
+end
+
 -- Скрывает кластер миникарты (MinimapCluster)
 local function DisableMinimapCluster()
-    UIWidgetBelowMinimapContainerFrame:Hide()
-    RegisterStateDriver(UIWidgetBelowMinimapContainerFrame, "visibility", "hide")
+    HideFrame(UIWidgetBelowMinimapContainerFrame)
 
-    MinimapCluster.IndicatorFrame.MailFrame:Hide()
-    RegisterStateDriver(MinimapCluster.IndicatorFrame.MailFrame, "visibility", "hide")
+    local indicator = MinimapCluster and MinimapCluster.IndicatorFrame
+    HideFrame(indicator and indicator.MailFrame)
+    HideFrame(MinimapCluster and MinimapCluster.Tracking)
+    HideFrame(MinimapCluster and MinimapCluster.InstanceDifficulty)
+    HideFrame(GameTimeFrame)
+    HideFrame(MinimapCluster and MinimapCluster.ZoneTextButton)
+    HideFrame(MinimapCluster and MinimapCluster.BorderTop)
 
-    MinimapCluster.Tracking:Hide()
-    RegisterStateDriver(MinimapCluster.Tracking, "visibility", "hide")
-
-    MinimapCluster.InstanceDifficulty:Hide()
-    RegisterStateDriver(MinimapCluster.InstanceDifficulty, "visibility", "hide")
-
-    GameTimeFrame:Hide()
-    RegisterStateDriver(GameTimeFrame, "visibility", "hide")
-
-    MinimapCluster.ZoneTextButton:Hide()
-    RegisterStateDriver(MinimapCluster.ZoneTextButton, "visibility", "hide")
-
-    MinimapCluster.IndicatorFrame.MailFrame:Hide()
-    RegisterStateDriver(MinimapCluster.IndicatorFrame.MailFrame, "visibility", "hide")
-
-    MinimapCluster.BorderTop:Hide()
-    RegisterStateDriver(MinimapCluster.BorderTop, "visibility", "hide")
-
-    AddonCompartmentFrame:Hide()
-    RegisterStateDriver(AddonCompartmentFrame, "visibility", "hide")
-    AddonCompartmentFrame:UnregisterAllEvents()
+    if AddonCompartmentFrame then
+        HideFrame(AddonCompartmentFrame)
+        AddonCompartmentFrame:UnregisterAllEvents()
+    end
 end
 
 -- Скрывает миникарту и связанные элементы (Minimap, GameTimeFrame, BuffFrame, DebuffFrame и т.д.)
@@ -403,13 +399,23 @@ function ConsoleMenu:HideBlizzardUI()
         DisableSpellActivationOverlay()
     end
 
-    ConsoleMenu:InitFadeAnimations(PartyFrame, 0.2)
-    ConsoleMenu:InitFadeAnimations(CompactRaidFrameContainer, 0.2)
-    ConsoleMenu:InitFadeAnimations(Minimap, 0.2)
-    ConsoleMenu:InitFadeAnimations(PersonalResourceDisplayFrame, 0.1)
+    if PartyFrame then
+        ConsoleMenu:InitFadeAnimations(PartyFrame, 0.2)
+    end
+    if CompactRaidFrameContainer then
+        ConsoleMenu:InitFadeAnimations(CompactRaidFrameContainer, 0.2)
+    end
+    if Minimap then
+        ConsoleMenu:InitFadeAnimations(Minimap, 0.2)
+    end
+    if PersonalResourceDisplayFrame then
+        ConsoleMenu:InitFadeAnimations(PersonalResourceDisplayFrame, 0.1)
+    end
     if ConsoleMenuDB.merchantWindowStyle ~= 2 then
         DisableMerchantFrame()
     end
-    DisablePlayerFrame()
+    if PlayerFrame then
+        DisablePlayerFrame()
+    end
 
 end

@@ -70,7 +70,7 @@ local function moveFrames()
     end
 
     -- Проверяем, существует ли CharacterHeadSlot
-    if CharacterHeadSlot then
+    if CharacterHeadSlot and CharacterFrameInset then
         -- Очищаем текущую привязку
         CharacterHeadSlot:ClearAllPoints()
         
@@ -79,7 +79,7 @@ local function moveFrames()
     end
 
     -- Проверяем, существует ли CharacterHandsSlot
-    if CharacterHandsSlot then
+    if CharacterHandsSlot and CharacterFrameInset then
         -- Очищаем текущую привязку
         CharacterHandsSlot:ClearAllPoints()
         
@@ -117,7 +117,7 @@ local function moveFrames()
     end
 
     -- Проверяем, существует ли CharacterStatsPane
-    if CharacterStatsPane then
+    if CharacterStatsPane and CharacterFrameInsetRight then
         -- Очищаем текущие привязки
         CharacterStatsPane:ClearAllPoints()
         
@@ -126,37 +126,24 @@ local function moveFrames()
         CharacterStatsPane:SetPoint("BOTTOMRIGHT", CharacterFrameInsetRight, "BOTTOMRIGHT", -3, 2 - offsetY) -- Смещаем нижний правый якорь вправо на 32 пикселя
     end
 
-    -- Проверяем, существует ли PaperDollFrame.TitleManagerPane.ScrollBox
-    if PaperDollFrame.TitleManagerPane.ScrollBox then
-        
-        --PaperDollFrame.TitleManagerPane.ScrollBox:SetWidth(172 + offsetX - 6)
-        PaperDollFrame.TitleManagerPane.ScrollBox:SetHeight(354 - offsetY + 4)
-        
-        -- Очищаем текущие привязки
-        PaperDollFrame.TitleManagerPane.ScrollBox:ClearAllPoints()
-        
-        -- Устанавливаем новые привязки с добавлением смещения
-        PaperDollFrame.TitleManagerPane.ScrollBox:SetPoint("TOPLEFT", CharacterFrameInsetRight, "TOPLEFT", 4 + offsetX + 4, - offsetY)
+    local titlePane = PaperDollFrame and PaperDollFrame.TitleManagerPane
+    if titlePane and titlePane.ScrollBox and CharacterFrameInsetRight then
+        titlePane.ScrollBox:SetHeight(354 - offsetY + 4)
+        titlePane.ScrollBox:ClearAllPoints()
+        titlePane.ScrollBox:SetPoint("TOPLEFT", CharacterFrameInsetRight, "TOPLEFT", 4 + offsetX + 4, - offsetY)
     end
 
-    -- Проверяем, существует ли PaperDollFrame.TitleManagerPane.ScrollBox
-    if PaperDollFrame.EquipmentManagerPane then
-        
-        PaperDollFrame.EquipmentManagerPane:SetHeight(354 - offsetY + 4)
-        
-        -- Очищаем текущие привязки
-        PaperDollFrame.EquipmentManagerPane:ClearAllPoints()
-        
-        -- Устанавливаем новые привязки с добавлением смещения
-        PaperDollFrame.EquipmentManagerPane:SetPoint("TOPLEFT", CharacterFrameInsetRight, "TOPLEFT", 4 + offsetX + 8, - offsetY)
-        
-        PaperDollFrame.EquipmentManagerPane.ScrollBox:SetHeight(330)
-        
-        -- Очищаем текущие привязки
-        PaperDollFrame.EquipmentManagerPane.ScrollBox:ClearAllPoints()
-        
-        -- Устанавливаем новые привязки с добавлением смещения
-        PaperDollFrame.EquipmentManagerPane.ScrollBox:SetPoint("TOPLEFT", CharacterFrameInsetRight, "TOPLEFT", offsetX + 10, - offsetY-40)
+    local equipmentPane = PaperDollFrame and PaperDollFrame.EquipmentManagerPane
+    if equipmentPane and CharacterFrameInsetRight then
+        equipmentPane:SetHeight(354 - offsetY + 4)
+        equipmentPane:ClearAllPoints()
+        equipmentPane:SetPoint("TOPLEFT", CharacterFrameInsetRight, "TOPLEFT", 4 + offsetX + 8, - offsetY)
+
+        if equipmentPane.ScrollBox then
+            equipmentPane.ScrollBox:SetHeight(330)
+            equipmentPane.ScrollBox:ClearAllPoints()
+            equipmentPane.ScrollBox:SetPoint("TOPLEFT", CharacterFrameInsetRight, "TOPLEFT", offsetX + 10, - offsetY-40)
+        end
     end
 
     -- Проверяем, существует ли CharacterFrameTitleText
@@ -189,13 +176,7 @@ end
 -- Скрытие ненужных фреймов, регионов и текстур
 local function hideFramesAndRegions()
     local elementsToHide = {
-        CharacterStatsPane.ClassBackground,
-        PaperDollSidebarTabs.DecorLeft,
-        PaperDollSidebarTabs.DecorRight,
         PaperDollInnerBorderBottom2,
-        CharacterStatsPane.ItemLevelCategory.Background,
-        CharacterStatsPane.AttributesCategory.Background,
-        CharacterStatsPane.EnhancementsCategory.Background,
         
         PaperDollSidebarTab1,
         PaperDollSidebarTab2,
@@ -220,6 +201,23 @@ local function hideFramesAndRegions()
         CharacterMainHandSlotFrame,
         CharacterSecondaryHandSlotFrame,
     }
+
+    if CharacterStatsPane then
+        elementsToHide[#elementsToHide + 1] = CharacterStatsPane.ClassBackground
+        if CharacterStatsPane.ItemLevelCategory then
+            elementsToHide[#elementsToHide + 1] = CharacterStatsPane.ItemLevelCategory.Background
+        end
+        if CharacterStatsPane.AttributesCategory then
+            elementsToHide[#elementsToHide + 1] = CharacterStatsPane.AttributesCategory.Background
+        end
+        if CharacterStatsPane.EnhancementsCategory then
+            elementsToHide[#elementsToHide + 1] = CharacterStatsPane.EnhancementsCategory.Background
+        end
+    end
+    if PaperDollSidebarTabs then
+        elementsToHide[#elementsToHide + 1] = PaperDollSidebarTabs.DecorLeft
+        elementsToHide[#elementsToHide + 1] = PaperDollSidebarTabs.DecorRight
+    end
 
     -- Скрываем все элементы из списка
     for _, element in ipairs(elementsToHide) do
@@ -270,13 +268,21 @@ local function hideFramesAndRegions()
         end
     end
 
-    PaperDollFrame.TitleManagerPane.ScrollBox.ScrollTarget:HookScript("OnUpdate", function()
-            HideSpecificRegions({PaperDollFrame.TitleManagerPane.ScrollBox.ScrollTarget:GetChildren()})  
-    end)
+    local titlePane = PaperDollFrame and PaperDollFrame.TitleManagerPane
+    local titleTarget = titlePane and titlePane.ScrollBox and titlePane.ScrollBox.ScrollTarget
+    if titleTarget then
+        titleTarget:HookScript("OnUpdate", function()
+            HideSpecificRegions({titleTarget:GetChildren()})
+        end)
+    end
 
-    PaperDollFrame.EquipmentManagerPane.ScrollBox.ScrollTarget:HookScript("OnUpdate", function()
-            HideSpecificRegions({PaperDollFrame.EquipmentManagerPane.ScrollBox.ScrollTarget:GetChildren()})  
-    end)
+    local equipmentPane = PaperDollFrame and PaperDollFrame.EquipmentManagerPane
+    local equipmentTarget = equipmentPane and equipmentPane.ScrollBox and equipmentPane.ScrollBox.ScrollTarget
+    if equipmentTarget then
+        equipmentTarget:HookScript("OnUpdate", function()
+            HideSpecificRegions({equipmentTarget:GetChildren()})
+        end)
+    end
 end
 
 function ApplyMaskToTexture(texture)
@@ -1027,6 +1033,9 @@ end
 
 -- Замена настроек EquipmentFlyoutFrame
 local function ChangeFlyoutSettings()
+    if not PaperDollItemsFrame then
+        return
+    end
     if C_GamePad and C_GamePad.GetAllDeviceIDs and #C_GamePad.GetAllDeviceIDs() > 0 then
         -- Скрываем кнопку "Переместить в сумку", т.к. это действие будет перемещено на кнопку
         PaperDollItemsFrame.flyoutSettings = {
@@ -1071,38 +1080,46 @@ function ConsoleMenu:SetPaperDollFrame()
 
     -- Отображение / скрытие PopoutButton слотов в зависмости от подключенности геймпада
     -- TODO: Добавить отображение / скрытие при подключении / отключении геймпада (события)
-    PaperDollFrame.EquipmentManagerPane:HookScript("OnShow", function()
-        if C_GamePad and C_GamePad.GetAllDeviceIDs and #C_GamePad.GetAllDeviceIDs() > 0 then
-            HideSlotsPopoutButton()  
-        end
-    end)
+    if PaperDollFrame.EquipmentManagerPane then
+        PaperDollFrame.EquipmentManagerPane:HookScript("OnShow", function()
+            if C_GamePad and C_GamePad.GetAllDeviceIDs and #C_GamePad.GetAllDeviceIDs() > 0 then
+                HideSlotsPopoutButton()
+            end
+        end)
+    end
 
     -- Отслеживание изменений CharacterStatsPane
-    CharacterStatsPane:HookScript("OnShow", function()
-        InitializestatItems()
-    end)
+    if CharacterStatsPane then
+        CharacterStatsPane:HookScript("OnShow", function()
+            InitializestatItems()
+        end)
+    end
 
     -- Отслеживание изменений CharacterStatsPane
-    EquipmentFlyoutFrameButtons:HookScript("OnShow", function()
-        UpdateEquipmentFlyoutFrameBackground()
-    end)
+    if EquipmentFlyoutFrameButtons then
+        EquipmentFlyoutFrameButtons:HookScript("OnShow", function()
+            UpdateEquipmentFlyoutFrameBackground()
+        end)
+    end
 
-    CharacterStatsPane:HookScript("OnUpdate", function()
-        if g_selectedIndex == 1 and paperDollSidebarFocus then
-            currentFrame = nil  -- Очистим currentFrame, если фрейм не найден
-            -- Перебираем всех детей CharacterStatsPane
-            for _, child in ipairs({CharacterStatsPane:GetChildren()}) do
-                -- Проверяем, имеет ли child поле Label и метод GetText для Label
-                if child.Label and child.Label.GetText then
-                    local labelText = child.Label:GetText()
-                    if labelText == STAT_MASTERY..":" and labelText == statItems[currentStatIndex] then
-                        Mastery_OnEnter(child)                
-                        break  -- Останавливаем поиск, так как фрейм найден
+    if CharacterStatsPane then
+        CharacterStatsPane:HookScript("OnUpdate", function()
+            if g_selectedIndex == 1 and paperDollSidebarFocus then
+                currentFrame = nil  -- Очистим currentFrame, если фрейм не найден
+                -- Перебираем всех детей CharacterStatsPane
+                for _, child in ipairs({CharacterStatsPane:GetChildren()}) do
+                    -- Проверяем, имеет ли child поле Label и метод GetText для Label
+                    if child.Label and child.Label.GetText then
+                        local labelText = child.Label:GetText()
+                        if labelText == STAT_MASTERY..":" and labelText == statItems[currentStatIndex] then
+                            Mastery_OnEnter(child)
+                            break  -- Останавливаем поиск, так как фрейм найден
+                        end
                     end
                 end
             end
-        end
-    end)
+        end)
+    end
 
 end
 

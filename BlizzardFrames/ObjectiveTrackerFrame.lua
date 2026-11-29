@@ -182,7 +182,7 @@ local function setupQuestEventsCleanup()
     }
 
     for _, eventName in ipairs(events) do
-        eventFrame:RegisterEvent(eventName)
+        ConsoleMenu:RegisterFrameEvent(eventFrame, eventName)
     end
 
     eventFrame:SetScript("OnEvent", function()

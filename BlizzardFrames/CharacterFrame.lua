@@ -56,19 +56,31 @@ local function moveFrames()
     end
 end
 
+-- Добавляет часть окна, если она есть в этом клиенте.
+local function AddOptionalPart(list, part)
+    if part then
+        list[#list + 1] = part
+    end
+end
+
 -- Скрытие ненужных фреймов, регионов и текстур
 local function hideFramesAndRegions()
     local elementsToHide = {
-        CharacterFrame.NineSlice,
+        CharacterFrame and CharacterFrame.NineSlice,
         CharacterFramePortrait,
         CharacterFrameBg,
-        CharacterFrameInset.Bg,
-        CharacterFrameInset.NineSlice,
-        CharacterFrameInsetRight.NineSlice,
-        CharacterFrameInsetRight.Bg,
-        CharacterFrame.Background,
-        CharacterFrame.TopTileStreaks,
+        CharacterFrame and CharacterFrame.Background,
+        CharacterFrame and CharacterFrame.TopTileStreaks,
     }
+
+    if CharacterFrameInset then
+        AddOptionalPart(elementsToHide, CharacterFrameInset.Bg)
+        AddOptionalPart(elementsToHide, CharacterFrameInset.NineSlice)
+    end
+    if CharacterFrameInsetRight then
+        AddOptionalPart(elementsToHide, CharacterFrameInsetRight.NineSlice)
+        AddOptionalPart(elementsToHide, CharacterFrameInsetRight.Bg)
+    end
 
     -- Скрываем все элементы из списка
     for _, element in ipairs(elementsToHide) do
@@ -76,6 +88,10 @@ local function hideFramesAndRegions()
             element:Hide()
             element:SetAlpha(0)
         end
+    end
+
+    if not CharacterFrameCloseButton then
+        return
     end
 
     -- Привязываем события к CharacterFrameCloseButton

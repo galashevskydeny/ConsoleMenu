@@ -33,6 +33,18 @@ function ConsoleMenu:UnregisterEvent(event)
     end
 end
 
+-- Подписывает рамку на событие, если клиент его знает.
+function ConsoleMenu:RegisterFrameEvent(frame, event)
+    if not frame or not event then
+        return false
+    end
+    if C_EventUtils and C_EventUtils.IsEventValid and not C_EventUtils.IsEventValid(event) then
+        return false
+    end
+    frame:RegisterEvent(event)
+    return true
+end
+
 -- Инициализация аддона
 local function Initialize()
 

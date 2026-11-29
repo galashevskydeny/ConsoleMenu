@@ -216,12 +216,12 @@ function ConsoleMenu:SetQueueStatusToastFrame()
 	frame:RegisterEvent("PLAYER_ENTERING_WORLD");
 	frame:RegisterEvent("GROUP_ROSTER_UPDATE");
 
-	--For Plunderstorm 
-	frame:RegisterEvent("LOBBY_MATCHMAKER_QUEUE_STATUS_UPDATE");
-	frame:RegisterEvent("LOBBY_MATCHMAKER_QUEUE_ABANDONED");
-	frame:RegisterEvent("LOBBY_MATCHMAKER_QUEUE_POPPED");
-	frame:RegisterEvent("LOBBY_MATCHMAKER_QUEUE_EXPIRED");
-	frame:RegisterEvent("LOBBY_MATCHMAKER_QUEUE_ERROR");
+	-- Очередь лобби есть не в каждом клиенте.
+	ConsoleMenu:RegisterFrameEvent(frame, "LOBBY_MATCHMAKER_QUEUE_STATUS_UPDATE")
+	ConsoleMenu:RegisterFrameEvent(frame, "LOBBY_MATCHMAKER_QUEUE_ABANDONED")
+	ConsoleMenu:RegisterFrameEvent(frame, "LOBBY_MATCHMAKER_QUEUE_POPPED")
+	ConsoleMenu:RegisterFrameEvent(frame, "LOBBY_MATCHMAKER_QUEUE_EXPIRED")
+	ConsoleMenu:RegisterFrameEvent(frame, "LOBBY_MATCHMAKER_QUEUE_ERROR")
 
 	--For LFG
 	frame:RegisterEvent("LFG_UPDATE");
