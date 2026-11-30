@@ -69,9 +69,67 @@ local function IsInsideHouseOrPlot(contextData)
     return housing and (housing.IsInsidePlot or housing.IsInsideHouse) and true or false
 end
 
+-- Снимает подготовку к бою, включённую нажатием.
+local function ClearManualPrecombat(contextData)
+    if contextData then
+        contextData.manualPrecombat = false
+    end
+end
+
+-- Снимает ручную подготовку, чтобы сразу применился выбранный в настройках режим.
+function ConsoleMenu:ClearManualPrecombat()
+    ClearManualPrecombat(GetPlayerContextData())
+end
+
+-- Истина, если подготовка сама включается только на враждебных существах.
+local function IsHostilePreparationOnly()
+    return ConsoleMenuDB and ConsoleMenuDB.combatPreparation == 2
+end
+
+-- Истина, если на это существо надо включить подготовку к бою.
+local function UnitStartsPreparation(unitInfo)
+    if not unitInfo then
+        return false
+    end
+
+    if IsHostilePreparationOnly() then
+        return unitInfo.isEnemy == true
+    end
+
+    return unitInfo.canAttack == true
+end
+
+-- Подготовку по нажатию сейчас включать нельзя: бой, смерть, езда, транспорт, жилище или окно.
+local function ManualPrecombatBlocked(contextData)
+    if not contextData or contextData.inCombat == true or contextData.alive == false then
+        return true
+    end
+
+    if contextData.vehicle == true or contextData.mount == 1 or contextData.mount == 2 then
+        return true
+    end
+
+    if IsInHousingNeighborhood() or IsInsideHouseOrPlot(contextData) then
+        return true
+    end
+
+    return ConsoleMenu:HasWindows()
+end
+
+-- Ручная подготовка остаётся на странице исследования, где лежит макрос повторного нажатия.
+function ConsoleMenu:ManualPrecombatHoldsExplorationPage(contextData)
+    return contextData and contextData.manualPrecombat and true or false
+end
+
 -- Возвращает истину, если вне боя есть цель для атаки и персонаж не в доме и не в жилищном районе.
 local function IsPreparingForCombat(contextData)
     if not contextData or IsInHousingNeighborhood() or IsInsideHouseOrPlot(contextData) then
+        ClearManualPrecombat(contextData)
+        return false
+    end
+
+    if contextData.alive == false or contextData.vehicle == true or contextData.mount == 1 or contextData.mount == 2 then
+        ClearManualPrecombat(contextData)
         return false
     end
 
@@ -79,9 +137,13 @@ local function IsPreparingForCombat(contextData)
         return false
     end
 
+    if contextData.manualPrecombat then
+        return true
+    end
+
     local target = contextData.target or {}
     local softenemy = contextData.softenemy or {}
-    return softenemy.canAttack == true or target.canAttack == true
+    return UnitStartsPreparation(softenemy) or UnitStartsPreparation(target)
 end
 
 -- Останавливает таймер проверки обычного полёта.
@@ -124,6 +186,9 @@ local function UpdatePlayerAlive()
     end
 
     contextData.alive = not UnitIsDeadOrGhost("player")
+    if contextData.alive == false then
+        ClearManualPrecombat(contextData)
+    end
 end
 
 -- Обновляет признак боя.
@@ -133,7 +198,11 @@ local function UpdatePlayerInCombat()
         return
     end
 
-    contextData.inCombat = UnitAffectingCombat("player") and true or false
+    local inCombat = UnitAffectingCombat("player") and true or false
+    if contextData.inCombat == true and not inCombat then
+        ClearManualPrecombat(contextData)
+    end
+    contextData.inCombat = inCombat
 end
 
 -- Обновляет тип средства передвижения и состояние планирования.
@@ -153,6 +222,10 @@ local function UpdatePlayerMount()
     else
         contextData.mount = 0
     end
+
+    if contextData.mount ~= 0 then
+        ClearManualPrecombat(contextData)
+    end
 end
 
 -- Обновляет признак транспорта и полёта на такси.
@@ -163,6 +236,9 @@ local function UpdatePlayerVehicle()
     end
 
     contextData.vehicle = (UnitInVehicle("player") or UnitOnTaxi("player")) and true or false
+    if contextData.vehicle then
+        ClearManualPrecombat(contextData)
+    end
 end
 
 -- Собирает признаки выбранной цели заново.
@@ -201,6 +277,7 @@ local function UpdatePlayerSoftEnemy()
     contextData.softenemy = {
         isPlayer = UnitIsPlayer("softenemy"),
         canAttack = UnitCanAttack("player", "softenemy") and true or false,
+        isEnemy = UnitIsEnemy("player", "softenemy") and true or false,
     }
 end
 
@@ -239,6 +316,10 @@ local function UpdatePlayerIsInsideHouseOrPlot()
     contextData.housing.IsInsidePlot = C_Housing.IsInsidePlot()
     contextData.housing.IsInsideHouse = C_Housing.IsInsideHouse()
     contextData.housing.currentEditMode = C_HouseEditor.GetActiveHouseEditorMode()
+
+    if IsInsideHouseOrPlot(contextData) or IsInHousingNeighborhood() then
+        ClearManualPrecombat(contextData)
+    end
 end
 
 -- Возвращает истину, если персонаж сейчас в воздухе для текущего средства.
@@ -385,6 +466,11 @@ function ConsoleMenu:GetPlayerContext()
         return "exploring"
     end
 
+    -- В бою флаг доживёт до его конца. В остальных запретах он снимается сразу.
+    if contextData.inCombat ~= true and ManualPrecombatBlocked(contextData) then
+        ClearManualPrecombat(contextData)
+    end
+
     if self:HasWindows() then
         return "window"
     end
@@ -416,9 +502,13 @@ local function SwitchActionBarPage()
             SetActionBarPageIfNeeded(1)
         end
     elseif IsPreparingForCombat(contextData) then
-        local currentPage = C_ActionBar.GetActionBarPage()
-        if currentPage ~= 1 and currentPage ~= 2 then
-            SetActionBarPageIfNeeded(1)
+        if ConsoleMenu:ManualPrecombatHoldsExplorationPage(contextData) then
+            SetActionBarPageIfNeeded(3)
+        else
+            local currentPage = C_ActionBar.GetActionBarPage()
+            if currentPage ~= 1 and currentPage ~= 2 then
+                SetActionBarPageIfNeeded(1)
+            end
         end
     elseif contextData.mount == 1 and contextData.inCombat == false then
         SetActionBarPageIfNeeded(4)
@@ -436,6 +526,23 @@ local function SwitchActionBarPage()
             SetActionBarPageIfNeeded(3)
         end
     end
+end
+
+-- Заново собирает подсказки и страницу панели команд.
+function ConsoleMenu:RefreshPlayerContext()
+    self:ApplyContextUIChanges()
+    SwitchActionBarPage()
+end
+
+-- Включает или выключает подготовку к бою по нажатию, пока бой не начался.
+function ConsoleMenu:ToggleManualPrecombat()
+    local contextData = GetPlayerContextData()
+    if ManualPrecombatBlocked(contextData) then
+        return
+    end
+
+    contextData.manualPrecombat = not contextData.manualPrecombat
+    self:RefreshPlayerContext()
 end
 
 -- Добавляет подсказку по скрытому боевому слоту.
@@ -614,6 +721,15 @@ local function ApplyCombatKeys(context)
         ConsoleMenu:AddKeysFrameItem("PADRTRIGGER", "Взаимодействие")
     elseif UnitIsInteractable("softinteract") and context == "precombat" then
         ConsoleMenu:AddKeysFrameItem("PADRTRIGGER", "Взаимодействие")
+    end
+
+    local contextData = GetPlayerContextData()
+    if context == "precombat" and contextData and contextData.manualPrecombat and ConsoleMenu.GetBindingCommandBySlotID then
+        local command = ConsoleMenu:GetBindingCommandBySlotID(26)
+        local binding = command and ConsoleMenu:GetCommandBinding(command, ConsoleMenu:IsGamePadActive())
+        if binding then
+            ConsoleMenu:AddKeysFrameItem(binding, "К бою")
+        end
     end
 end
 
@@ -974,6 +1090,9 @@ function ConsoleMenu:InitializeContexts()
         -- Находится ли персонаж в бою.
         inCombat = nil,
 
+        -- Подготовка к бою включена нажатием, а не наведением.
+        manualPrecombat = false,
+
         -- Средство передвижения: 0 — нет, 1 — обычное, 2 — полёт на драконе.
         mount = nil,
 
@@ -1124,4 +1243,10 @@ function ConsoleMenu:InitializeContexts()
             RefreshUI()
         end
     end)
+end
+
+-- Команда макроса «К бою»: включает подготовку к бою или выключает её до начала боя.
+SLASH_CONSOLEMENUPRECOMBAT1 = "/cmprecombat"
+SlashCmdList["CONSOLEMENUPRECOMBAT"] = function()
+    ConsoleMenu:ToggleManualPrecombat()
 end

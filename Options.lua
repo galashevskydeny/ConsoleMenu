@@ -114,9 +114,13 @@ local gamepadSettings = {
     { name = "Вибрация", variable = "controllerVibration", default = 2, tooltip = "Короткая вибрация геймпада, когда способность вспыхивает и её можно применить.", options = { "Нет", "При вспышке способности" } },
 }
 
+-- Когда сама включается подготовка к бою: на любом существе, которое можно ударить, или только на враждебных.
+local combatPreparationOptions = { "Всегда", "Только враждебные" }
+
 -- Настройки контекстов
 local contextsSettings = {
     { name = "Переключение страниц панели команд", variable = "actionBarPageSwitching", default = 2, tooltip = "Управляет переключением страниц панели команд автоматически в зависимости от контекста игрока (в бою, на транспорте, при рассмотрении дружественного игрока и другие).", options = toggleOptions },
+    { name = "Подготовка к бою", variable = "combatPreparation", default = 1, tooltip = "«Всегда» включает подготовку к бою при наведении на любое существо, которое можно атаковать. «Только враждебные» включает её только при наведении на враждебных существ; нейтральные её не включают.", options = combatPreparationOptions },
 }
 
 -- Где в кадре стоит персонаж: в центре, со смещением, как в игре или без вмешательства.
@@ -301,6 +305,19 @@ local function registerContextsOptions(category, layout)
     end)
 
     layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Исследование открытого мира"))
+
+    registerDropdown(category, contextsSettings[2], function(value)
+        ConsoleMenuDB[contextsSettings[2].variable] = value
+        if ConsoleMenu and ConsoleMenu.ClearManualPrecombat then
+            ConsoleMenu:ClearManualPrecombat()
+        end
+        if _G.ApplyMacroSettings then
+            _G.ApplyMacroSettings()
+        end
+        if ConsoleMenu and ConsoleMenu.RefreshPlayerContext then
+            ConsoleMenu:RefreshPlayerContext()
+        end
+    end)
 
     registerDropdown(category, keyBindingSettings[3], function(value)
         ConsoleMenuDB[keyBindingSettings[3].variable] = value

@@ -10,6 +10,8 @@ local macroDefinitions = {
     ["Осмотреть"] = {"/targetfriend\n/inspect", "ACHIEVEMENT_GUILDPERK_LADYLUCK"},
     ["Предложить обмен"] = {"/targetfriend\n/trade", "ACHIEVEMENT_GUILDPERK_CASHFLOW_RANK2"},
     ["Трюк"] = {"/mountspecial", "INV_TreasureCrabPet_Purple"},
+    -- Переход в подготовку к бою, если она не включается наведением.
+    ["К бою"] = {"/cmprecombat", "Ability_Warrior_OffensiveStance"},
     -- Применение надетых аксессуаров: слот 13 — первый, слот 14 — второй
     ["Аксессуар 1"] = {"#showtooltip 13\n/use 13", "INV_Jewelry_TrinketPVP_01"},
     ["Аксессуар 2"] = {"#showtooltip 14\n/use 14", "INV_Jewelry_TrinketPVP_02"},
@@ -29,6 +31,9 @@ local function EnsureAllMacros()
     -- Заполняем таблицу в зависимости от включенных страниц панели действий
     if ConsoleMenuDB.actionBarPageExploring == 1 then
         requiredMacros["Порталы"] = macroDefinitions["Порталы"]
+        if ConsoleMenuDB.combatPreparation == 2 then
+            requiredMacros["К бою"] = macroDefinitions["К бою"]
+        end
     end
     
     if ConsoleMenuDB.actionBarPagePlayerInteraction == 1 then
@@ -62,8 +67,15 @@ local function EnsureAllMacros()
         local macroBody = macroData[1]
         local macroIcon = macroData[2]
         
-        if not existingMacros[macroName] then
+        local macroIndex = existingMacros[macroName]
+        if not macroIndex then
             CreateMacro(macroName, macroIcon, macroBody, nil)
+        elseif macroName == "К бою" then
+            -- Чужой макрос с тем же именем получает команду перехода в подготовку.
+            local _, _, body = GetMacroInfo(macroIndex)
+            if body ~= macroBody then
+                EditMacro(macroIndex, macroName, macroIcon, macroBody)
+            end
         end
     end
 end
@@ -142,7 +154,12 @@ local function ApplyMacroSettings()
 
     if ConsoleMenuDB.actionBarPageExploring == 1 then
         ConsoleMenu:UpdateQuestUseItemSlot()
-        SetActionForSlot(26, "empty", nil)
+        -- Верхняя лицевая кнопка. В режиме «Всегда» остаётся пустой.
+        if ConsoleMenuDB.combatPreparation == 2 then
+            SetActionForSlot(26, "macro", "К бою")
+        else
+            SetActionForSlot(26, "empty", nil)
+        end
         SetActionForSlot(27, "empty", nil)
         SetActionForSlot(28, "empty", nil)
         -- Слот под L3 для классовой способности перемещения
