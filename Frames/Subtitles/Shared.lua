@@ -14,6 +14,8 @@ Subtitle.maxLineLength = 120
 Subtitle.animationDuration = 0.1
 Subtitle.speakerFontSize = 22
 Subtitle.subtitleFontSize = 26
+-- Дополнительный зазор между строками перенесённого текста реплики.
+Subtitle.lineSpacing = 2
 Subtitle.frameBottomOffset = 280
 Subtitle.fontName = "Fonts\\FRIZQT___CYR.TTF"
 Subtitle.backgroundTexture = "Interface\\AddOns\\ConsoleMenu\\Assets\\CrossBackgorund.png"

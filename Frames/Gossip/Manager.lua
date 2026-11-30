@@ -14,7 +14,7 @@ function ConsoleMenu:SetCustomGossipFrame()
     ConsoleMenuFrame.GossipFrame = frame
 
     frame:SetSize(Gossip.frameWidth, Gossip.sectionHeight * Gossip.viewedItemCount)
-    frame:SetPoint("TOP", SubtitleFrame, "BOTTOM", 0, -32)
+    frame:SetPoint("TOP", SubtitleFrame, "BOTTOM", 0, -40)
     frame:Hide()
     ConsoleMenu:InitFadeAnimations(frame, Gossip.animationDuration)
 
