@@ -93,7 +93,7 @@ local function UnitStartsPreparation(unitInfo)
     end
 
     if IsHostilePreparationOnly() then
-        return unitInfo.isEnemy == true
+        return unitInfo.isHostile == true
     end
 
     return unitInfo.canAttack == true
@@ -252,6 +252,25 @@ local function UpdatePlayerVehicle()
     end
 end
 
+-- Красные существа враждебны. Жёлтые и зелёные — нет, даже если их можно ударить.
+local function UnitIsHostileToPlayer(unit)
+    local reaction = UnitReaction(unit, "player")
+    if type(reaction) == "number" then
+        return reaction < 4
+    end
+
+    if issecretvalue and issecretvalue(reaction) then
+        return false
+    end
+
+    local enemy = UnitIsEnemy("player", unit)
+    if issecretvalue and issecretvalue(enemy) then
+        return false
+    end
+
+    return enemy and true or false
+end
+
 -- Собирает признаки выбранной цели заново.
 local function UpdatePlayerTarget()
     local contextData = GetPlayerContextData()
@@ -268,6 +287,7 @@ local function UpdatePlayerTarget()
         isPlayer = UnitIsPlayer("target"),
         canAttack = UnitCanAttack("player", "target") and true or false,
         isEnemy = UnitIsEnemy("player", "target") and true or false,
+        isHostile = UnitIsHostileToPlayer("target"),
         isFriend = UnitIsFriend("player", "target") and true or false,
         canAssist = UnitCanAssist("player", "target") and true or false,
     }
@@ -289,6 +309,7 @@ local function UpdatePlayerSoftEnemy()
         isPlayer = UnitIsPlayer("softenemy"),
         canAttack = UnitCanAttack("player", "softenemy") and true or false,
         isEnemy = UnitIsEnemy("player", "softenemy") and true or false,
+        isHostile = UnitIsHostileToPlayer("softenemy"),
     }
 end
 

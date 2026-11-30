@@ -49,8 +49,8 @@ local function Context(fields)
     return context
 end
 
-local neutral = { canAttack = true, isEnemy = false }
-local hostile = { canAttack = true, isEnemy = true }
+local neutral = { canAttack = true, isEnemy = false, isHostile = false }
+local hostile = { canAttack = true, isEnemy = true, isHostile = true }
 
 ConsoleMenuDB.combatPreparation = 1
 local always = Context({ softenemy = neutral })
