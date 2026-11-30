@@ -108,9 +108,13 @@ local function NormalizeSpaces(text)
     return strtrim(text)
 end
 
--- Убирает точку в конце надписи.
+-- Убирает точку в конце надписи. Многоточие остаётся целиком.
 local function StripTrailingPeriod(text)
-    return (text:gsub("%.$", ""))
+    local body = text:match("^(.*[^.])%.$")
+    if body then
+        return body
+    end
+    return text
 end
 
 -- Видимые слова пункта: без меток, угловых скобок и пробелов по краям.
