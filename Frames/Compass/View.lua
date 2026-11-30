@@ -1,17 +1,21 @@
 -- View.lua
--- Линия, указатель, стороны света и цикл отрисовки полосы.
+-- Линия, стороны света и цикл отрисовки полосы.
 
 local ConsoleMenu = _G.ConsoleMenu
 local Compass = ConsoleMenu.Compass
 local Pixel = Compass.Pixel
 
--- Оформляет текстовую подпись полосы.
-local function StyleText(region, fontSize, color)
+-- Оформляет подпись. У сторон света нет тени и обводки: буква плоская, как линия.
+local function StyleText(region, fontSize, color, plain)
     local C = Compass.Constants
-    region:SetFont(STANDARD_TEXT_FONT, fontSize, "OUTLINE")
-    local offset = Pixel:Multiple(C.SHADOW_OFFSET, region:GetEffectiveScale())
-    region:SetShadowOffset(offset, -offset)
-    region:SetShadowColor(0, 0, 0, 1)
+    region:SetFont(STANDARD_TEXT_FONT, fontSize, plain and "" or "OUTLINE")
+    if plain then
+        region:SetShadowOffset(0, 0)
+    else
+        local offset = Pixel:Multiple(C.SHADOW_OFFSET, region:GetEffectiveScale())
+        region:SetShadowOffset(offset, -offset)
+        region:SetShadowColor(0, 0, 0, 1)
+    end
     region:SetTextColor(color.r, color.g, color.b, color.a or 1)
 end
 
@@ -23,14 +27,14 @@ local function SetDetailAlpha(self, ease)
     self.detailCaption:SetTextColor(color.r, color.g, color.b, self.Constants.LABEL_CAPTION_ALPHA)
 end
 
--- Создаёт линию, указатель, деления и подписи сторон света.
+-- Создаёт линию, деления и подписи сторон света.
 function Compass:CreateView()
     local C = self.Constants
     local frame = self.frame
     self.artwork, self.artworkLayout = {}, {}
     self.headingsDirty = true
     self.headingHeight = C.FONT_SIZE
-    -- Линия, указатель и стороны света на отдельной рамке. Уровень не задаём: по умолчанию он на единицу выше родителя и ниже значков.
+    -- Линия и стороны света на отдельной рамке. Уровень не задаём: по умолчанию он на единицу выше родителя и ниже значков.
     local lineFrame = CreateFrame("Frame", nil, frame)
     lineFrame:SetAllPoints(frame)
     lineFrame:EnableMouse(false)
@@ -47,11 +51,6 @@ function Compass:CreateView()
         texture:SetGradient("HORIZONTAL", index == 1 and clear or solid, index == 3 and clear or solid)
         self.artwork[index] = texture
     end
-    -- Указатель на рамке линии, чтобы не накрывать значки сверху.
-    self.pointer = lineFrame:CreateTexture(nil, "OVERLAY")
-    self.pointer:SetColorTexture(line.r, line.g, line.b)
-    self.pointer:SetSnapToPixelGrid(true)
-    self.pointer:SetTexelSnappingBias(0)
     self.ticks, self.markerSlots, self.selectedMarkers = {}, {}, {}
     self.nextMarkerSlots, self.markerSlotsByKey = {}, {}
     self.markerGroupOrder, self.markerGroups = {}, {}
@@ -117,7 +116,7 @@ function Compass:CreateView()
     self:CreatePeek()
 end
 
--- Раскладывает линию, указатель и вертикаль подписей.
+-- Раскладывает линию и вертикаль подписей.
 function Compass:LayoutArtwork()
     local C = self.Constants
     local frame = self.frame
@@ -153,8 +152,6 @@ function Compass:LayoutArtwork()
     self.lineY = lineY
     -- Центр значка совпадает с серединой линии по высоте.
     layout.markerY = Pixel:Snap(lineY - thickness / 2, scale)
-    local pointerHeight = Pixel:Multiple(C.POINTER_HEIGHT, scale)
-    local pointerY = lineY - thickness - Pixel:Multiple(C.POINTER_GAP, scale)
     local lineBottom = lineY - thickness
     layout.headingY = Pixel:Snap(
         centerY + lineBottom - Pixel:Multiple(C.HEADING_GAP, scale),
@@ -176,9 +173,6 @@ function Compass:LayoutArtwork()
         texture:SetHeight(thickness)
         left = right
     end
-    self.pointer:SetSize(thickness, pointerHeight)
-    self.pointer:ClearAllPoints()
-    self.pointer:SetPoint("TOPLEFT", frame, "CENTER", Pixel:Snap(centerX - thickness / 2, scale) - centerX, pointerY)
     for _, tick in ipairs(self.ticks) do
         tick.texture:SetSize(Pixel:Multiple(C.TICK_WIDTH, scale), Pixel:Multiple(C.TICK_HEIGHT, scale))
     end
@@ -205,7 +199,7 @@ function Compass:LayoutArtwork()
     return true
 end
 
--- Применяет шрифт и прозрачность указателя.
+-- Применяет шрифт сторон света и прозрачность линии.
 function Compass:StyleView()
     local C = self.Constants
     self.renderDirty, self.selectionDirty, self.headingsDirty = true, true, true
@@ -213,7 +207,7 @@ function Compass:StyleView()
     self.headingHeight = 0
     for _, tick in ipairs(self.ticks) do
         if tick.label then
-            StyleText(tick.label, fontSize, C.LINE_COLOR)
+            StyleText(tick.label, fontSize, C.LINE_COLOR, true)
             tick.label:SetText(tick.labelText)
             self.headingHeight = math.max(self.headingHeight, tick.label:GetStringHeight())
             tick.labelAlpha = nil
@@ -226,7 +220,6 @@ function Compass:StyleView()
     for _, texture in ipairs(self.artwork) do
         texture:SetAlpha(1)
     end
-    self.pointer:SetAlpha(C.POINTER_ALPHA)
     self:LayoutArtwork()
 end
 
@@ -237,9 +230,6 @@ function Compass:RestoreViewAlpha()
         for _, texture in ipairs(self.artwork) do
             texture:SetAlpha(1)
         end
-    end
-    if self.pointer then
-        self.pointer:SetAlpha(C.POINTER_ALPHA)
     end
     if self.ticks then
         for _, tick in ipairs(self.ticks) do
@@ -334,7 +324,8 @@ function Compass:RenderHeadings(facing)
                     tick.label:SetPoint("TOP", frame, "CENTER", x, headingY)
                     tick.x, tick.y = x, headingY
                 end
-                local labelAlpha = alpha * C.HEADING_ALPHA
+                -- Та же полупрозрачность, что у линии, и то же затухание к краю.
+                local labelAlpha = alpha * C.LINE_ALPHA
                 if not fadingIn and tick.labelAlpha ~= labelAlpha then
                     tick.label:SetAlpha(labelAlpha)
                     tick.labelAlpha = labelAlpha
@@ -453,7 +444,7 @@ function Compass:RefreshLabelShadow(incoming)
         incoming = self.detailPendingMarker ~= nil
             or self.detailSwapTarget ~= nil
             or self.detailSwapPhase ~= nil
-            or (self.arrivalMarkers and #self.arrivalMarkers > 0)
+            or self:HasVisibleArrival()
         local phase = self.nearbyReflowPhase
         if phase == "hide" or phase == "move" then
             incoming = true
@@ -794,11 +785,9 @@ function Compass:Render(facing, live, elapsed)
     local blend = self.arrivalBlend or 0
     local foci = self:GetNearbyFoci()
     -- Та же точка уже подписана по центру: прятать текст и проявлять его на значке не нужно.
-    self.nearbyKeepsDetail = self.detailShown
-        and self.detailMarker
-        and blend > 0
-        and #foci == 1
-        and foci[1].key == self.detailMarker.key
+    -- Скрытая плавающая пиктограмма подпись не держит: название уходит вместе со значком.
+    local loneFocus = #foci == 1 and foci[1]
+    self.nearbyKeepsDetail = blend > 0 and self:KeepsNearbyDetail(loneFocus)
     self.detailNearbyHandoff = false
     for index, marker in ipairs(selection) do
         local slot = self.markerSlots[index]
@@ -833,7 +822,7 @@ function Compass:Render(facing, live, elapsed)
         self.renderFacing = facing
         self.renderDirty = true
         -- Пока рамка проявляется, тень ставим сразу, если подписи уже есть.
-        local nearbyIncoming = self.arrivalMarkers and #self.arrivalMarkers > 0
+        local nearbyIncoming = self:HasVisibleArrival()
         local reflow = self.nearbyReflowPhase == "hide" or self.nearbyReflowPhase == "move"
         local centerIncoming = nearest
             and self:ShouldShowMarkerLabel(self.detailShown, nearestAlpha or 0)
@@ -881,7 +870,7 @@ function Compass:Render(facing, live, elapsed)
             self.markerSmoothElapsed
         )
     end
-    local nearbyIncoming = self.arrivalMarkers and #self.arrivalMarkers > 0
+    local nearbyIncoming = self:HasVisibleArrival()
     local reflow = self.nearbyReflowPhase == "hide" or self.nearbyReflowPhase == "move"
     local centerIncoming = nearest and self:ShouldShowMarkerLabel(self.detailShown, nearestAlpha or 0)
     self:RefreshLabelShadow(centerIncoming or nearbyIncoming or reflow)

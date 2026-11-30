@@ -855,8 +855,7 @@ end
 
 -- Метка скрыта, потому что плавающая пиктограмма над головой уже видна.
 local function OverheadSuppressed(marker)
-    local hidden = Compass.overheadHidden
-    return hidden and marker and hidden[marker.key] or false
+    return Compass:IsOverheadSuppressed(marker)
 end
 
 -- Собирает второстепенную подпись близкой точки.

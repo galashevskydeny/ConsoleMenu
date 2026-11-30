@@ -258,6 +258,37 @@ function Compass:RefreshOverheadHidden(facing)
     return true
 end
 
+-- Плавающая пиктограмма уже заменяет эту метку на полосе.
+function Compass:IsOverheadSuppressed(marker)
+    local hidden = self.overheadHidden
+    return hidden and marker and hidden[marker.key] or false
+end
+
+-- Среди близких точек есть хотя бы одна, которую полоса ещё показывает.
+function Compass:HasVisibleArrival()
+    local markers = self.arrivalMarkers
+    if not markers then
+        return false
+    end
+    for index = 1, #markers do
+        if not self:IsOverheadSuppressed(markers[index]) then
+            return true
+        end
+    end
+    return false
+end
+
+-- Центральная подпись остаётся только у единственной близкой точки, которая всё ещё видна.
+function Compass:KeepsNearbyDetail(focus)
+    return self.detailShown
+        and self.detailMarker
+        and focus
+        and focus.key == self.detailMarker.key
+        and not self:IsOverheadSuppressed(focus)
+        and true
+        or false
+end
+
 -- Точку выбранной цели больше не прячем: игровой указатель её не заменяет.
 function Compass:ShouldHideNavigationMarker()
     return false
