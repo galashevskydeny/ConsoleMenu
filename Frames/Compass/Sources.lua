@@ -24,11 +24,27 @@ local MAP_PIN_PREFIXES = {
 }
 local POI_GROUPS = {
     { query = C_AreaPoiInfo.GetEventsForMap, kind = PointType.Event },
-    { query = C_AreaPoiInfo.GetDragonridingRacesForMap, kind = PointType.Race },
+    { query = C_AreaPoiInfo.GetDragonridingRacesForMap, kind = PointType.Race, switch = "dragonRidingRacesFilter" },
     -- Центры заданий только помечаются, чтобы не попасть на полосу из общего списка точек.
     { query = C_AreaPoiInfo.GetQuestHubsForMap, kind = PointType.QuestHub, omit = true },
-    { query = C_AreaPoiInfo.GetDelvesForMap, kind = PointType.Delve },
+    { query = C_AreaPoiInfo.GetDelvesForMap, kind = PointType.Delve, switch = "showDelveEntrancesOnMap" },
     { query = C_AreaPoiInfo.GetAreaPOIForMap, kind = PointType.Poi },
+}
+local REWARD_GOLD = 0x0001
+local REWARD_RESOURCES = 0x0002
+local REWARD_ARTIFACT = 0x0004
+local REWARD_MATERIALS = 0x0008
+local REWARD_EQUIPMENT = 0x0010
+local REWARD_REPUTATION = 0x0020
+local REWARD_ANIMA = 0x0040
+local REWARD_SWITCHES = {
+    { flag = REWARD_GOLD, switch = "worldQuestFilterGold" },
+    { flag = REWARD_RESOURCES, switch = "worldQuestFilterResources" },
+    { flag = REWARD_ARTIFACT, switch = "worldQuestFilterArtifactPower" },
+    { flag = REWARD_MATERIALS, switch = "worldQuestFilterProfessionMaterials" },
+    { flag = REWARD_EQUIPMENT, switch = "worldQuestFilterEquipment" },
+    { flag = REWARD_REPUTATION, switch = "worldQuestFilterReputation" },
+    { flag = REWARD_ANIMA, switch = "worldQuestFilterAnima" },
 }
 
 -- Текущее задание охоты, если игра его сообщает.
@@ -57,6 +73,127 @@ local function IsWorldQuestPin(questID, worldQuestType)
         return true
     end
     return Number(C_QuestInfoSystem.GetQuestClassification(questID)) == Enum.QuestClassification.WorldQuest
+end
+
+-- Просит у игры состав награды локального задания.
+local function RequestWorldQuestReward(questID)
+    if C_TaskQuest and C_TaskQuest.RequestPreloadRewardData then
+        pcall(C_TaskQuest.RequestPreloadRewardData, questID)
+    end
+end
+
+-- Возвращает набор наград или nil, пока состав ещё не известен.
+local function WorldQuestRewardFlags(questID)
+    if not HaveQuestRewardData then
+        return 0
+    end
+    local known = Readable(HaveQuestRewardData(questID))
+    if known ~= true then
+        RequestWorldQuestReward(questID)
+        return nil
+    end
+    local flags = 0
+    if (Number(GetQuestLogRewardMoney and GetQuestLogRewardMoney(questID)) or 0) > 0 then
+        flags = bit.bor(flags, REWARD_GOLD)
+    end
+    local orderResources = 1220
+    local azerite = C_CurrencyInfo and C_CurrencyInfo.GetAzeriteCurrencyID and Number(C_CurrencyInfo.GetAzeriteCurrencyID())
+    local warResources = C_CurrencyInfo and C_CurrencyInfo.GetWarResourcesCurrencyID and Number(C_CurrencyInfo.GetWarResourcesCurrencyID())
+    local supplies = C_CurrencyInfo and C_CurrencyInfo.GetDragonIslesSuppliesCurrencyID and Number(C_CurrencyInfo.GetDragonIslesSuppliesCurrencyID())
+    local currencies = C_QuestLog and C_QuestLog.GetQuestRewardCurrencies and C_QuestLog.GetQuestRewardCurrencies(questID)
+    for _, currencyReward in ipairs(Readable(currencies) or {}) do
+        currencyReward = Readable(currencyReward)
+        local currencyID = currencyReward and Number(currencyReward.currencyID)
+        if currencyID == orderResources or currencyID == warResources or currencyID == supplies then
+            flags = bit.bor(flags, REWARD_RESOURCES)
+        elseif currencyID and currencyID == azerite then
+            flags = bit.bor(flags, REWARD_ARTIFACT)
+        elseif currencyID and C_CurrencyInfo.GetFactionGrantedByCurrency and C_CurrencyInfo.GetFactionGrantedByCurrency(currencyID) ~= nil then
+            flags = bit.bor(flags, REWARD_REPUTATION)
+        end
+    end
+    local rewardCount = Number(GetNumQuestLogRewards and GetNumQuestLogRewards(questID)) or 0
+    for index = 1, rewardCount do
+        local _, _, _, _, _, itemID = GetQuestLogRewardInfo(index, questID)
+        itemID = Number(itemID)
+        if itemID and C_Item then
+            local _, _, _, _, _, _, _, _, _, _, _, classID, subclassID = C_Item.GetItemInfo(itemID)
+            classID, subclassID = Number(classID), Number(subclassID)
+            local itemClass = Enum and Enum.ItemClass
+            local gemRelic = Enum and Enum.ItemGemSubclass and Enum.ItemGemSubclass.Artifactrelic
+            if itemClass and (classID == itemClass.Weapon or classID == itemClass.Armor or (classID == itemClass.Gem and subclassID == gemRelic)) then
+                flags = bit.bor(flags, REWARD_EQUIPMENT)
+            end
+            if itemClass and classID == itemClass.Tradegoods then
+                flags = bit.bor(flags, REWARD_MATERIALS)
+            end
+            if C_Item.IsArtifactPowerItem and C_Item.IsArtifactPowerItem(itemID) then
+                flags = bit.bor(flags, REWARD_ARTIFACT)
+            end
+            if C_Item.IsAnimaItemByID and C_Item.IsAnimaItemByID(itemID) then
+                flags = bit.bor(flags, REWARD_ANIMA)
+            end
+        end
+    end
+    return flags
+end
+
+-- Оставляет задание основной или вспомогательной профессии только при своём показе.
+local function ProfessionQuestShown(tagInfo)
+    if not GetProfessions or not C_SpellBook or not C_SpellBook.GetSkillLineIndexByID then
+        return true
+    end
+    local lineID = tagInfo and Number(tagInfo.tradeskillLineID)
+    if not lineID then
+        return true
+    end
+    local ok, index = pcall(C_SpellBook.GetSkillLineIndexByID, lineID)
+    index = ok and Number(index)
+    if not index then
+        return true
+    end
+    local primaryFirst, primarySecond, _, fishing, cooking, firstAid = GetProfessions()
+    primaryFirst = Number(primaryFirst)
+    primarySecond = Number(primarySecond)
+    fishing, cooking, firstAid = Number(fishing), Number(cooking), Number(firstAid)
+    if index == primaryFirst or index == primarySecond then
+        return Compass.MapSwitchEnabled("primaryProfessionsFilter")
+    end
+    if index == fishing or index == cooking or index == firstAid then
+        return Compass.MapSwitchEnabled("secondaryProfessionsFilter")
+    end
+    return true
+end
+
+-- Решает, показывать ли локальное задание с учётом типа и награды.
+local function WorldQuestShown(questID, worldQuestType, tagInfo)
+    if not Compass.MapSwitchEnabled("questPOIWQ") then
+        return false
+    end
+    local tagType = Enum and Enum.QuestTagType
+    local kind = worldQuestType or (tagInfo and Number(tagInfo.worldQuestType))
+    if tagType and kind == tagType.Profession then
+        return ProfessionQuestShown(tagInfo)
+    end
+    if tagType and kind == tagType.PetBattle then
+        return Compass.MapSwitchEnabled("showTamersWQ")
+    end
+    if tagType and kind == tagType.DragonRiderRacing then
+        return Compass.MapSwitchEnabled("dragonRidingRacesFilterWQ")
+    end
+    local flags = WorldQuestRewardFlags(questID)
+    if flags == nil then
+        return false
+    end
+    if flags == 0 then
+        return true
+    end
+    for _, reward in ipairs(REWARD_SWITCHES) do
+        if bit.band(flags, reward.flag) ~= 0 and Compass.MapSwitchEnabled(reward.switch) then
+            return true
+        end
+    end
+    return false
 end
 
 -- Показатель карты пропускаем, кроме охоты и прочих мировых заданий.
@@ -183,7 +320,8 @@ end
 function Compass:CollectMapPoints(markers)
     local C = self.Constants
     local seen, refreshAt = {}, math.huge
-    local entranceKind, entranceJournal = {}, {}
+    local showEntrances = Compass.MapSwitchEnabled("showDungeonEntrancesOnMap")
+    local entranceKind, entranceJournal, entranceIDs = {}, {}, {}
     local entrances = Readable(C_EncounterJournal.GetDungeonEntrancesForMap(self.mapID))
     if type(entrances) ~= "table" then
         entrances = nil
@@ -194,90 +332,101 @@ function Compass:CollectMapPoints(markers)
         info = Readable(info)
         local id = type(info) == "table" and Number(info.areaPoiID)
         if id then
-            entranceKind[id] = EntranceKind(info)
-            local journalID = Number(info.journalInstanceID)
-            if journalID and journalID > 0 then
-                entranceJournal[id] = journalID
+            entranceIDs[id] = true
+            if showEntrances then
+                entranceKind[id] = EntranceKind(info)
+                local journalID = Number(info.journalInstanceID)
+                if journalID and journalID > 0 then
+                    entranceJournal[id] = journalID
+                end
             end
         end
     end
     for _, group in ipairs(POI_GROUPS) do
-        local ids = Readable(group.query(self.mapID))
-        if type(ids) ~= "table" then
-            ids = nil
-            refreshAt = math.min(refreshAt, self.discoveryClock + POI_RETRY_INTERVAL)
+        if group.switch and not Compass.MapSwitchEnabled(group.switch) then
+            self:DiscoveryCheckpoint()
+        else
+            local ids = Readable(group.query(self.mapID))
+            if type(ids) ~= "table" then
+                ids = nil
+                refreshAt = math.min(refreshAt, self.discoveryClock + POI_RETRY_INTERVAL)
+            end
+            self:DiscoveryCheckpoint()
+            for _, id in ipairs(ids or {}) do
+                id = Number(id)
+                if not id then
+                    refreshAt = math.min(refreshAt, self.discoveryClock + POI_RETRY_INTERVAL)
+                elseif not seen[id] then
+                    seen[id] = true
+                    if not showEntrances and entranceIDs[id] then
+                        -- Вход скрыт и не остаётся обычной точкой интереса.
+                    elseif not group.omit then
+                        local info = Readable(C_AreaPoiInfo.GetAreaPOIInfo(self.mapID, id))
+                        local marker
+                        if type(info) == "table" then
+                            local atlas = Readable(info.atlasName)
+                            local eventAtlas
+                            local kind = group.kind
+                            if kind == PointType.Poi and entranceKind[id] then
+                                kind = entranceKind[id]
+                            elseif kind == PointType.Poi and IsDecorVendor(atlas) then
+                                kind = PointType.Decor
+                            elseif kind == PointType.Poi and IsRostrum(atlas) then
+                                kind = PointType.Rostrum
+                            elseif kind == PointType.Event then
+                                eventAtlas = EventPinAtlas(info)
+                                atlas = eventAtlas
+                            end
+                            marker = self:AddMarker(
+                                markers,
+                                "poi:" .. id,
+                                info.position,
+                                info.name,
+                                atlas,
+                                C.POI_PRIORITY,
+                                kind
+                            )
+                            if marker and entranceJournal[id] then
+                                marker.journalInstanceID = entranceJournal[id]
+                            end
+                            if marker and eventAtlas then
+                                ApplyEventPinArt(self, marker)
+                            end
+                        end
+                        local interval = marker and POIRefreshInterval(id) or POI_RETRY_INTERVAL
+                        refreshAt = math.min(refreshAt, self.discoveryClock + interval)
+                    end
+                end
+                self:DiscoveryCheckpoint()
+            end
         end
-        self:DiscoveryCheckpoint()
-        for _, id in ipairs(ids or {}) do
-            id = Number(id)
+    end
+    if showEntrances then
+        for _, info in ipairs(entrances or {}) do
+            info = Readable(info)
+            local id = type(info) == "table" and Number(info.areaPoiID)
             if not id then
                 refreshAt = math.min(refreshAt, self.discoveryClock + POI_RETRY_INTERVAL)
             elseif not seen[id] then
                 seen[id] = true
-                if not group.omit then
-                    local info = Readable(C_AreaPoiInfo.GetAreaPOIInfo(self.mapID, id))
-                    local marker
-                    if type(info) == "table" then
-                        local atlas = Readable(info.atlasName)
-                        local eventAtlas
-                        local kind = group.kind
-                        if kind == PointType.Poi and entranceKind[id] then
-                            kind = entranceKind[id]
-                        elseif kind == PointType.Poi and IsDecorVendor(atlas) then
-                            kind = PointType.Decor
-                        elseif kind == PointType.Poi and IsRostrum(atlas) then
-                            kind = PointType.Rostrum
-                        elseif kind == PointType.Event then
-                            eventAtlas = EventPinAtlas(info)
-                            atlas = eventAtlas
-                        end
-                        marker = self:AddMarker(
-                            markers,
-                            "poi:" .. id,
-                            info.position,
-                            info.name,
-                            atlas,
-                            C.POI_PRIORITY,
-                            kind
-                        )
-                        if marker and entranceJournal[id] then
-                            marker.journalInstanceID = entranceJournal[id]
-                        end
-                        if marker and eventAtlas then
-                            ApplyEventPinArt(self, marker)
-                        end
-                    end
-                    local interval = marker and POIRefreshInterval(id) or POI_RETRY_INTERVAL
-                    refreshAt = math.min(refreshAt, self.discoveryClock + interval)
+                local marker = self:AddMarker(
+                    markers,
+                    "poi:" .. id,
+                    info.position,
+                    info.name,
+                    info.atlasName,
+                    C.POI_PRIORITY,
+                    entranceKind[id] or EntranceKind(info)
+                )
+                if marker and entranceJournal[id] then
+                    marker.journalInstanceID = entranceJournal[id]
+                end
+                if not marker then
+                    refreshAt = math.min(refreshAt, self.discoveryClock + POI_RETRY_INTERVAL)
                 end
             end
             self:DiscoveryCheckpoint()
         end
-    end
-    for _, info in ipairs(entrances or {}) do
-        info = Readable(info)
-        local id = type(info) == "table" and Number(info.areaPoiID)
-        if not id then
-            refreshAt = math.min(refreshAt, self.discoveryClock + POI_RETRY_INTERVAL)
-        elseif not seen[id] then
-            seen[id] = true
-            local marker = self:AddMarker(
-                markers,
-                "poi:" .. id,
-                info.position,
-                info.name,
-                info.atlasName,
-                C.POI_PRIORITY,
-                entranceKind[id] or EntranceKind(info)
-            )
-            if marker and entranceJournal[id] then
-                marker.journalInstanceID = entranceJournal[id]
-            end
-            if not marker then
-                refreshAt = math.min(refreshAt, self.discoveryClock + POI_RETRY_INTERVAL)
-            end
-        end
-        self:DiscoveryCheckpoint()
     end
     if refreshAt < math.huge then
         return math.max(self.Constants.DISCOVERY_MIN_INTERVAL, refreshAt - self.discoveryClock)
@@ -325,6 +474,13 @@ local function AddQuest(self, markers, questID, position, watched, seen, taskOnl
     end
     local worldQuestType, tagInfo = WorldQuestType(questID, position)
     local isWorldPin = IsWorldQuestPin(questID, worldQuestType)
+    if isWorldPin then
+        if not WorldQuestShown(questID, worldQuestType, tagInfo) then
+            return
+        end
+    elseif not Compass.MapSwitchEnabled("questPOI") then
+        return
+    end
     local isActiveTask = Readable(C_TaskQuest.IsActive(questID)) == true
     local onQuest = Readable(C_QuestLog.IsOnQuest(questID)) == true
     local title, atlas, priority, kind
@@ -606,7 +762,7 @@ end
 
 -- Собирает укротителей, если включено отслеживание питомцев.
 function Compass:CollectPetTamers(markers)
-    if Readable(C_Minimap.CanTrackBattlePets()) == true then
+    if Readable(C_Minimap.CanTrackBattlePets()) == true and Compass.MapSwitchEnabled("showTamers") then
         CollectMapRecords(
             self,
             markers,
@@ -620,6 +776,17 @@ end
 
 -- Собирает места раскопок.
 function Compass:CollectDigSites(markers)
+    if not Compass.MapSwitchEnabled("digSites") then
+        return
+    end
+    local filter = Enum and Enum.MinimapTrackingFilter and Enum.MinimapTrackingFilter.Digsites
+    if filter and C_Minimap and C_Minimap.IsFilteredOut then
+        local ok, hidden = pcall(C_Minimap.IsFilteredOut, filter)
+        hidden = Readable(hidden)
+        if ok and hidden == true then
+            return
+        end
+    end
     CollectMapRecords(
         self,
         markers,
@@ -634,6 +801,9 @@ end
 function Compass:CollectTrackedContent(markers)
     local C = self.Constants
     if Readable(C_ContentTracking.GetCollectableSourceTrackingEnabled()) ~= true then
+        return
+    end
+    if not Compass.MapSwitchEnabled("contentTrackingFilter") then
         return
     end
     local types = Readable(C_ContentTracking.GetCollectableSourceTypes())
@@ -723,6 +893,9 @@ local function AddOffer(self, markers, info, seen, mapCache, showHidden, showCom
     seen[id] = true
     local startMapID = Number(info.startMapID)
     if not startMapID or Readable(info.inProgress) ~= false or not Compass.IsMapPosition(info) then
+        return
+    end
+    if Readable(info.isLocalStory) == true and not Compass.MapSwitchEnabled("questPOILocalStory") then
         return
     end
     local hidden = Readable(info.isHidden)

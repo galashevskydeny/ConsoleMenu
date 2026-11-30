@@ -16,6 +16,23 @@ function Compass.Readable(value)
     end
 end
 
+-- Сообщает, включён ли показ на карте. Если игра не отдаёт значение, показ остаётся включённым.
+function Compass.MapSwitchEnabled(name)
+    if type(name) ~= "string" then
+        return true
+    end
+    local getter = C_CVar and C_CVar.GetCVarBool or GetCVarBool
+    if type(getter) ~= "function" then
+        return true
+    end
+    local ok, value = pcall(getter, name)
+    value = Compass.Readable(value)
+    if not ok or type(value) ~= "boolean" then
+        return true
+    end
+    return value
+end
+
 -- Возвращает конечное число или ничего.
 function Compass.Number(value)
     value = Compass.Readable(value)

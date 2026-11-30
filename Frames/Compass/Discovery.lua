@@ -47,7 +47,7 @@ local EVENT_SOURCES = {
     TRACKABLE_INFO_UPDATE = "content",
     TRACKING_TARGET_INFO_UPDATE = "content",
     QUESTLINE_UPDATE = { "offers", "map" },
-    MINIMAP_UPDATE_TRACKING = { "offers", "map" },
+    MINIMAP_UPDATE_TRACKING = { "offers", "map", "digsites" },
     QUEST_ACCEPTED = { "quests", "offers" },
     QUEST_TURNED_IN = { "quests", "offers" },
     QUEST_REMOVED = { "quests", "offers" },
@@ -61,6 +61,34 @@ local EVENT_SOURCES = {
     GROUP_ROSTER_UPDATE = "party",
     PVP_VEHICLE_INFO_UPDATED = "battlefield",
     ARENA_OPPONENT_UPDATE = "battlefield",
+}
+
+-- Переключатели, от которых зависит сбор заданий.
+local QUEST_SWITCHES = {
+    questPOI = true,
+    questPOIWQ = true,
+    showTamersWQ = true,
+    dragonRidingRacesFilterWQ = true,
+    primaryProfessionsFilter = true,
+    secondaryProfessionsFilter = true,
+    worldQuestFilterGold = true,
+    worldQuestFilterResources = true,
+    worldQuestFilterArtifactPower = true,
+    worldQuestFilterProfessionMaterials = true,
+    worldQuestFilterEquipment = true,
+    worldQuestFilterReputation = true,
+    worldQuestFilterAnima = true,
+}
+
+-- Остальные переключатели и источники, которые они меняют.
+local SWITCH_SOURCES = {
+    questPOILocalStory = { "offers" },
+    showTamers = { "tamers" },
+    dragonRidingRacesFilter = { "map" },
+    showDelveEntrancesOnMap = { "map" },
+    showDungeonEntrancesOnMap = { "map" },
+    contentTrackingFilter = { "content" },
+    digSites = { "digsites" },
 }
 
 -- Останавливает текущий сбор источника.
@@ -224,6 +252,22 @@ function Compass:ReleaseRetiredQuests(onMap)
             retired[questID] = nil
         end
         self:DiscoveryCheckpoint()
+    end
+end
+
+-- Пересобирает источники, которые зависят от изменённого показа на карте.
+function Compass:RefreshMapSwitches(name)
+    if type(name) ~= "string" or not self.compassSources then
+        return
+    end
+    if QUEST_SWITCHES[name] then
+        self:InvalidateSourceSettings("quests")
+    end
+    local sources = SWITCH_SOURCES[name]
+    if type(sources) == "table" then
+        for index = 1, #sources do
+            self:InvalidateSourceSettings(sources[index])
+        end
     end
 end
 

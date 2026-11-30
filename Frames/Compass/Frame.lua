@@ -327,6 +327,7 @@ function Compass:OnEvent(event, payload)
     end
     if event == "CVAR_UPDATE" then
         self:RefreshNavigationHide(payload == "showInGameNavigation")
+        self:RefreshMapSwitches(payload)
         return
     end
     if event == "QUESTLINE_UPDATE" and Compass.Readable(payload) == true then

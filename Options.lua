@@ -552,6 +552,41 @@ local navigationLocalQuestSwitches = {
     { name = "Локальные задания", variable = "questPOIWQ", tooltip = "Показывает локальные задания." },
 }
 
+-- Уточнения типа локального задания. Это не значки гонок и укротителей из общего списка карты.
+local navigationLocalQuestTypeSwitches = {
+    {
+        name = "Битвы питомцев",
+        variable = "showTamersWQ",
+        tooltip = "Показывает локальные задания с битвами питомцев.",
+    },
+    {
+        name = "Гонки с высшим пилотажем",
+        variable = "dragonRidingRacesFilterWQ",
+        tooltip = "Показывает локальные задания с гонками.",
+    },
+    {
+        name = "Локальные задания основной профессии",
+        variable = "primaryProfessionsFilter",
+        tooltip = "Показывает локальные задания основной профессии.",
+    },
+    {
+        name = "Локальные задания вспомогательной профессии",
+        variable = "secondaryProfessionsFilter",
+        tooltip = "Показывает локальные задания вспомогательной профессии.",
+    },
+}
+
+-- Уточнения награды локального задания. Задание остаётся, если включена хотя бы одна его награда.
+local navigationLocalQuestRewardSwitches = {
+    { name = "Ресурсы", variable = "worldQuestFilterResources", tooltip = "Показывает локальные задания, наградой которых являются ресурсы." },
+    { name = "Сила артефакта", variable = "worldQuestFilterArtifactPower", tooltip = "Показывает локальные задания, наградой которых является сила артефакта." },
+    { name = "Материалы для профессий", variable = "worldQuestFilterProfessionMaterials", tooltip = "Показывает локальные задания, наградой которых являются материалы для профессий." },
+    { name = "Золото", variable = "worldQuestFilterGold", tooltip = "Показывает локальные задания, наградой которых является золото." },
+    { name = "Предметы", variable = "worldQuestFilterEquipment", tooltip = "Показывает локальные задания, наградой которых являются предметы." },
+    { name = "Репутация", variable = "worldQuestFilterReputation", tooltip = "Показывает локальные задания, наградой которых является репутация." },
+    { name = "Анима", variable = "worldQuestFilterAnima", tooltip = "Показывает локальные задания, наградой которых является анима." },
+}
+
 -- Значки мест, для которых у компаса есть свой рисунок и отдельный запрос.
 local navigationPlaceSwitches = {
     { name = "Укротители", variable = "showTamers", tooltip = "Показывает укротителей боевых питомцев." },
@@ -739,6 +774,14 @@ local function registerNavigationOptions(category, layout)
     layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Локальные задания"))
     for index = 1, #navigationLocalQuestSwitches do
         AddMapSwitch(category, navigationLocalQuestSwitches[index])
+    end
+    layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Тип"))
+    for index = 1, #navigationLocalQuestTypeSwitches do
+        AddMapSwitch(category, navigationLocalQuestTypeSwitches[index])
+    end
+    layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Награды"))
+    for index = 1, #navigationLocalQuestRewardSwitches do
+        AddMapSwitch(category, navigationLocalQuestRewardSwitches[index])
     end
 
     layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Места"))
