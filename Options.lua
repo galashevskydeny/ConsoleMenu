@@ -208,6 +208,8 @@ local questSettings = {
 local ensureNumericChoice = SettingsHelper.ensureNumericChoice
 local ensureDropdownDefaults = SettingsHelper.ensureDropdownDefaults
 local registerDropdown = SettingsHelper.registerDropdown
+local registerProxyCheckbox = SettingsHelper.registerProxyCheckbox
+local registerCVarCheckbox = SettingsHelper.registerCVarCheckbox
 local addReloadButton = SettingsHelper.addReloadButton
 local registerKeyBindingPicker = SettingsHelper.registerKeyBindingPicker
 
@@ -523,6 +525,239 @@ local function registerGraphicsOptions(category, layout)
     end
 end
 
+-- Цели принятых заданий и доступные сюжеты. Компас берёт их из журнала и линий заданий.
+local navigationQuestSwitches = {
+    { name = "Цели заданий", variable = "questPOI", tooltip = "Показывает цели принятых заданий." },
+    { name = "Местные сюжеты", variable = "questPOILocalStory", tooltip = "Показывает доступные местные сюжеты." },
+}
+
+-- Общие с миникартой фильтры заданий. Пишутся только в слежение.
+local navigationSharedQuestFilters = {
+    {
+        name = "Малозначимые задания",
+        filter = "TrivialQuests",
+        variable = "CONSOLEMENU_NAV_TRIVIAL_QUESTS",
+        tooltip = "Показывает малозначимые задания.",
+    },
+    {
+        name = "Задания, выполненные отрядом",
+        filter = "AccountCompletedQuests",
+        variable = "CONSOLEMENU_NAV_ACCOUNT_QUESTS",
+        tooltip = "Показывает задания, уже выполненные отрядом.",
+    },
+}
+
+-- Локальные задания. Компас читает их отдельным запросом карты.
+local navigationLocalQuestSwitches = {
+    { name = "Локальные задания", variable = "questPOIWQ", tooltip = "Показывает локальные задания." },
+}
+
+-- Значки мест, для которых у компаса есть свой рисунок и отдельный запрос.
+local navigationPlaceSwitches = {
+    { name = "Укротители", variable = "showTamers", tooltip = "Показывает укротителей боевых питомцев." },
+    { name = "Значки гонок", variable = "dragonRidingRacesFilter", tooltip = "Показывает значки гонок." },
+    { name = "Входы в подземелья", variable = "showDungeonEntrancesOnMap", tooltip = "Показывает входы в подземелья." },
+    { name = "Входы в вылазки", variable = "showDelveEntrancesOnMap", tooltip = "Показывает входы в вылазки." },
+    { name = "Отслеживаемые предметы", variable = "contentTrackingFilter", tooltip = "Показывает предметы, которые вы отслеживаете." },
+}
+
+local navigationPageReady = false
+local trackingSettingVariables = {}
+-- Пока галочка сама записывает слежение, ответные события игры не читают состояние заново.
+local trackingApplyDepth = 0
+
+-- Возвращает числовой идентификатор фильтра слежения по его имени.
+local function TrackingFilterID(filterName)
+    local filters = Enum and Enum.MinimapTrackingFilter
+    if not filters then
+        return nil
+    end
+    return filters[filterName]
+end
+
+-- Сообщает, включён ли фильтр слежения. Пока список слежения не загружен, возвращает ложь и не меняет игру.
+local function IsTrackingFilterShown(filterID)
+    if not filterID or not C_Minimap or not C_Minimap.IsFilteredOut then
+        return false
+    end
+
+    local ok, filteredOut = pcall(C_Minimap.IsFilteredOut, filterID)
+    if not ok or type(filteredOut) ~= "boolean" then
+        return false
+    end
+
+    return not filteredOut
+end
+
+-- Включает или выключает фильтр слежения тем же путём, что меню миникарты.
+-- Для двух фильтров заданий сначала обновляет галочку в игровых настройках заданий.
+local function SetTrackingFilterShown(filterID, enabled)
+    if not filterID or not C_Minimap or not C_Minimap.SetTracking or not MinimapUtil then
+        return
+    end
+
+    trackingApplyDepth = trackingApplyDepth + 1
+
+    pcall(function()
+        local gameSettingName
+        if filterID == TrackingFilterID("AccountCompletedQuests") then
+            gameSettingName = "PROXY_ACCOUNT_COMPLETED_QUEST_FILTERING"
+        elseif filterID == TrackingFilterID("TrivialQuests") then
+            gameSettingName = "PROXY_TRIVIAL_QUEST_FILTERING"
+        end
+
+        local gameSettingReady = gameSettingName and Settings and Settings.GetSetting and Settings.GetSetting(gameSettingName)
+        if gameSettingReady then
+            MinimapUtil.SetTrackingFilterByFilterID(filterID, enabled)
+        elseif not gameSettingName and MinimapUtil.SetTrackingFilterByFilterID then
+            MinimapUtil.SetTrackingFilterByFilterID(filterID, enabled)
+        else
+            local index = MinimapUtil.GetFilterIndexForFilterID and MinimapUtil.GetFilterIndexForFilterID(filterID)
+            if index then
+                C_Minimap.SetTracking(index, enabled)
+            end
+        end
+    end)
+
+    trackingApplyDepth = trackingApplyDepth - 1
+end
+
+-- Значение фильтра слежения, которое игра считает исходным.
+local function DefaultTrackingFilterShown(filterID)
+    return function()
+        if not filterID or not C_Minimap or not C_Minimap.GetDefaultTrackingValue then
+            return false
+        end
+
+        local ok, value = pcall(C_Minimap.GetDefaultTrackingValue, filterID)
+        if ok and type(value) == "boolean" then
+            return value
+        end
+
+        return false
+    end
+end
+
+-- Раскопки включены, только когда включены и значки большой карты, и слежение миникарты.
+local function IsDigSiteShown()
+    if not GetCVarBool or not GetCVarBool("digSites") then
+        return false
+    end
+
+    return IsTrackingFilterShown(TrackingFilterID("Digsites"))
+end
+
+-- Записывает раскопки и на большую карту, и в слежение миникарты.
+local function SetDigSiteShown(enabled)
+    trackingApplyDepth = trackingApplyDepth + 1
+    pcall(function()
+        if SetCVar then
+            SetCVar("digSites", enabled and "1" or "0")
+        end
+
+        SetTrackingFilterShown(TrackingFilterID("Digsites"), enabled)
+    end)
+    trackingApplyDepth = trackingApplyDepth - 1
+end
+
+-- Исходное состояние раскопок: оба хранилища должны быть включены по умолчанию.
+local function DefaultDigSiteShown()
+    local mapOn = GetCVarDefault and GetCVarDefault("digSites") == "1"
+    local trackingOn = DefaultTrackingFilterShown(TrackingFilterID("Digsites"))()
+    return mapOn and trackingOn
+end
+
+-- Запоминает галочку слежения, чтобы обновить её, когда то же состояние меняют в игре.
+local function RememberTrackingSetting(variable)
+    trackingSettingVariables[#trackingSettingVariables + 1] = variable
+end
+
+-- Заново читает галочки слежения, раскопок и общих фильтров заданий.
+local function RefreshTrackingSettings()
+    if trackingApplyDepth > 0 or not Settings or not Settings.NotifyUpdate then
+        return
+    end
+
+    for index = 1, #trackingSettingVariables do
+        pcall(Settings.NotifyUpdate, trackingSettingVariables[index])
+    end
+end
+
+-- Добавляет галочку переключателя большой карты.
+local function AddMapSwitch(category, setting)
+    registerCVarCheckbox(category, setting)
+end
+
+-- Добавляет галочку фильтра слежения.
+local function AddTrackingFilterSwitch(category, setting)
+    local filterName = setting.filter
+    registerProxyCheckbox(category, {
+        name = setting.name,
+        variable = setting.variable,
+        tooltip = setting.tooltip,
+        default = DefaultTrackingFilterShown(TrackingFilterID(filterName)),
+        getValue = function()
+            return IsTrackingFilterShown(TrackingFilterID(filterName))
+        end,
+        setValue = function(enabled)
+            SetTrackingFilterShown(TrackingFilterID(filterName), enabled)
+        end,
+    })
+    RememberTrackingSetting(setting.variable)
+end
+
+-- Обновляет галочки слежения, когда их меняют в меню карты.
+local function StartNavigationTracking()
+    local frame = CreateFrame("Frame")
+    frame:RegisterEvent("PLAYER_ENTERING_WORLD")
+    frame:RegisterEvent("MINIMAP_UPDATE_TRACKING")
+    frame:RegisterEvent("CVAR_UPDATE")
+    frame:SetScript("OnEvent", function(_, event, cvarName)
+        if event == "CVAR_UPDATE" and cvarName ~= "digSites" and cvarName ~= "minimapTrackedInfov4" then
+            return
+        end
+
+        RefreshTrackingSettings()
+    end)
+end
+
+-- Собирает страницу «Навигация» из значков, которые компас умеет показать.
+local function registerNavigationOptions(category, layout)
+    if navigationPageReady then
+        return
+    end
+    navigationPageReady = true
+
+    layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Задания"))
+    for index = 1, #navigationQuestSwitches do
+        AddMapSwitch(category, navigationQuestSwitches[index])
+    end
+    for index = 1, #navigationSharedQuestFilters do
+        AddTrackingFilterSwitch(category, navigationSharedQuestFilters[index])
+    end
+
+    layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Локальные задания"))
+    for index = 1, #navigationLocalQuestSwitches do
+        AddMapSwitch(category, navigationLocalQuestSwitches[index])
+    end
+
+    layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Места"))
+    for index = 1, #navigationPlaceSwitches do
+        AddMapSwitch(category, navigationPlaceSwitches[index])
+    end
+    registerProxyCheckbox(category, {
+        name = "Раскопки",
+        variable = "CONSOLEMENU_NAV_DIGSITES",
+        tooltip = "Показывает места раскопок.",
+        default = DefaultDigSiteShown,
+        getValue = IsDigSiteShown,
+        setValue = SetDigSiteShown,
+    })
+    RememberTrackingSetting("CONSOLEMENU_NAV_DIGSITES")
+
+    StartNavigationTracking()
+end
+
 local function RegisterOptions()
     if not Settings then
         return false
@@ -548,6 +783,11 @@ local function RegisterOptions()
 
     local questCategory, questLayout = Settings.RegisterVerticalLayoutSubcategory(mainCategory, "Задания")
     registerQuestOptions(questCategory, questLayout)
+
+    if not navigationPageReady then
+        local navigationSettingsCategory, navigationSettingsLayout = Settings.RegisterVerticalLayoutSubcategory(mainCategory, "Навигация")
+        registerNavigationOptions(navigationSettingsCategory, navigationSettingsLayout)
+    end
 
     local cameraCategory, cameraLayout = Settings.RegisterVerticalLayoutSubcategory(mainCategory, "Камера")
     registerCameraOptions(cameraCategory, cameraLayout)

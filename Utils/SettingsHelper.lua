@@ -113,6 +113,63 @@ function SettingsHelper.registerDropdown(category, settingInfo, onValueChanged)
     Settings.CreateDropdown(category, setting, getOptions, settingInfo.tooltip)
 end
 
+-- Регистрирует галочку, которая читает текущее состояние игры и сразу его записывает.
+-- Значение не хранится в сохранённых данных аддона.
+-- settingInfo: name, variable, tooltip, default, getValue, setValue
+function SettingsHelper.registerProxyCheckbox(category, settingInfo)
+    local settingKey = settingInfo.variable
+    if registeredSettings[settingKey] then
+        return registeredSettings[settingKey]
+    end
+
+    local success, result = pcall(function()
+        return Settings.RegisterProxySetting(
+            category,
+            settingInfo.variable,
+            Settings.VarType.Boolean,
+            settingInfo.name,
+            settingInfo.default,
+            settingInfo.getValue,
+            settingInfo.setValue
+        )
+    end)
+
+    if not success or not result then
+        return nil
+    end
+
+    registeredSettings[settingKey] = result
+    Settings.CreateCheckbox(category, result, settingInfo.tooltip)
+    return result
+end
+
+-- Регистрирует галочку переключателя клиента с тем же именем.
+-- Панель настроек сама обновляет её, когда этот переключатель меняется в игре.
+-- settingInfo: name, variable, tooltip
+function SettingsHelper.registerCVarCheckbox(category, settingInfo)
+    local settingKey = settingInfo.variable
+    if registeredSettings[settingKey] then
+        return registeredSettings[settingKey]
+    end
+
+    local success, result = pcall(function()
+        return Settings.RegisterCVarSetting(
+            category,
+            settingInfo.variable,
+            Settings.VarType.Boolean,
+            settingInfo.name
+        )
+    end)
+
+    if not success or not result then
+        return nil
+    end
+
+    registeredSettings[settingKey] = result
+    Settings.CreateCheckbox(category, result, settingInfo.tooltip)
+    return result
+end
+
 -- Добавляет кнопку перезагрузки интерфейса
 function SettingsHelper.addReloadButton(layout, name)
     local initializer = CreateSettingsButtonInitializer(
