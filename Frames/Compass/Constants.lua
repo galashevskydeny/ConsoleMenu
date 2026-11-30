@@ -33,6 +33,8 @@ Compass.Constants = {
     METERS_PER_YARD = 0.9144,
     NEARBY_METERS = 10,
     NEARBY_LEAVE_METERS = 12, -- Дальше этого радиуса точка покидает уже открытый ряд.
+    OVERHEAD_HIDE_METERS = 40, -- Ближе этого радиуса плавающая пиктограмма над головой заменяет значок на полосе.
+    OVERHEAD_HIDE_LEAVE_METERS = 42, -- Дальше этого радиуса значок снова возвращается на полосу.
     NEARBY_MAX = 3, -- Сколько точек держать в режиме «поблизости».
     NEARBY_SLOT_GAP = 8, -- Зазор между подписями соседних слотов.
     NEARBY_BAND_FRACTION = 0.8, -- Доля длины полосы, которую делят слоты.
@@ -158,8 +160,12 @@ do
     local enterYards = C.NEARBY_METERS / C.METERS_PER_YARD
     local leaveYards = C.NEARBY_LEAVE_METERS / C.METERS_PER_YARD
     local swapYards = C.NEARBY_NAME_SWAP_METERS / C.METERS_PER_YARD
+    local overheadEnterYards = C.OVERHEAD_HIDE_METERS / C.METERS_PER_YARD
+    local overheadLeaveYards = C.OVERHEAD_HIDE_LEAVE_METERS / C.METERS_PER_YARD
     C.NEARBY_YARDS_SQUARED = enterYards * enterYards
     C.NEARBY_LEAVE_YARDS_SQUARED = leaveYards * leaveYards
     C.NEARBY_NAME_SWAP_YARDS_SQUARED = swapYards * swapYards
+    C.OVERHEAD_HIDE_YARDS_SQUARED = overheadEnterYards * overheadEnterYards
+    C.OVERHEAD_HIDE_LEAVE_YARDS_SQUARED = overheadLeaveYards * overheadLeaveYards
     C.BEARING_HOLD_YARDS_SQUARED = C.BEARING_HOLD_YARDS * C.BEARING_HOLD_YARDS
 end

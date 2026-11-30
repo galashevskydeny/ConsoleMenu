@@ -160,6 +160,104 @@ function Compass:IsNearbyCandidate(marker, limit)
     return self:IsInsideQuestArea(marker)
 end
 
+-- Вид плавающей пиктограммы над головой, если у метки она есть.
+function Compass:OverheadMarkerCode(marker)
+    if not marker then
+        return nil
+    end
+    local codes = self.OverheadMarkers
+    if not codes then
+        return nil
+    end
+    local kind = marker.kind
+    local pointType = self.PointType
+    if kind == pointType.QuestOffer and codes.questOffer then
+        return "questOffer"
+    end
+    if kind == pointType.FlightMaster and codes.flightMaster then
+        return "flightMaster"
+    end
+    if kind == pointType.Quest and marker.questComplete and codes.questTurnIn then
+        return "questTurnIn"
+    end
+    return nil
+end
+
+-- Метка близко и в поле зрения, поэтому плавающая пиктограмма уже видна.
+-- Уже скрытая метка держится чуть дальше радиуса и чуть шире сектора, чтобы не мигать на границе.
+function Compass:ShouldHideOverheadMarker(marker, facing)
+    if not marker or not facing or not marker.bearing or not self:OverheadMarkerCode(marker) then
+        return false
+    end
+    local distanceSquared = marker.distanceSquared
+    if type(distanceSquared) ~= "number" then
+        return false
+    end
+    local C = self.Constants
+    local held = self.overheadHidden and self.overheadHidden[marker.key]
+    local limit = held and C.OVERHEAD_HIDE_LEAVE_YARDS_SQUARED or C.OVERHEAD_HIDE_YARDS_SQUARED
+    if distanceSquared > limit then
+        return false
+    end
+    local delta = math.abs(self:WrapDegrees(facing - marker.bearing))
+    local halfView = (self.viewAngle or C.VIEW_ANGLE) / 2
+    local enterAngle = halfView * (1 - C.EDGE_CLIP_FRACTION)
+    local angleLimit = held and halfView or enterAngle
+    return delta <= angleLimit
+end
+
+-- Обновляет набор скрытых ближних пиктограмм и просит перестроить полосу, если набор изменился.
+function Compass:RefreshOverheadHidden(facing)
+    if not facing then
+        return false
+    end
+    local hidden = self.overheadHidden
+    if not hidden then
+        hidden = {}
+        self.overheadHidden = hidden
+    end
+    local nextHidden = self.overheadHiddenNext
+    if not nextHidden then
+        nextHidden = {}
+        self.overheadHiddenNext = nextHidden
+    else
+        wipe(nextHidden)
+    end
+    local changed = false
+    local bearings = self.bearings
+    if facing and bearings then
+        for index = 1, #bearings do
+            local marker = bearings[index]
+            if self:ShouldHideOverheadMarker(marker, facing) then
+                nextHidden[marker.key] = true
+                if not hidden[marker.key] then
+                    changed = true
+                end
+            elseif hidden[marker.key] then
+                changed = true
+            end
+        end
+    end
+    if not changed then
+        for key in pairs(hidden) do
+            if not nextHidden[key] then
+                changed = true
+                break
+            end
+        end
+    end
+    if not changed then
+        return false
+    end
+    wipe(hidden)
+    for key in pairs(nextHidden) do
+        hidden[key] = true
+    end
+    self.selectionDirty = true
+    self.renderDirty = true
+    return true
+end
+
 -- Точку выбранной цели больше не прячем: игровой указатель её не заменяет.
 function Compass:ShouldHideNavigationMarker()
     return false

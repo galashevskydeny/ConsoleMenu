@@ -853,6 +853,12 @@ local function PlaceNearbyRow(list, firstX, step)
     end
 end
 
+-- Метка скрыта, потому что плавающая пиктограмма над головой уже видна.
+local function OverheadSuppressed(marker)
+    local hidden = Compass.overheadHidden
+    return hidden and marker and hidden[marker.key] or false
+end
+
 -- Собирает второстепенную подпись близкой точки.
 -- У входа в подземелье или рейд на этом месте стоит сложность.
 local function NearbyCaptionText(self, marker)
@@ -893,7 +899,7 @@ end
 local function SelectionMatchesFoci(selection, foci, extra, skip)
     local expected = extra or 0
     for index = 1, #foci do
-        if not (skip and skip[foci[index].key]) then
+        if not (skip and skip[foci[index].key]) and not OverheadSuppressed(foci[index]) then
             expected = expected + 1
         end
     end
@@ -902,7 +908,7 @@ local function SelectionMatchesFoci(selection, foci, extra, skip)
     end
     for index = 1, #foci do
         local marker = foci[index]
-        if not (skip and skip[marker.key]) then
+        if not (skip and skip[marker.key]) and not OverheadSuppressed(marker) then
             local found
             for inner = 1, #selection do
                 if selection[inner].key == marker.key then
@@ -1014,12 +1020,14 @@ function Compass:LayoutNearby(facing)
     wipe(nearbyOrder)
     for index = 1, #foci do
         local marker = foci[index]
-        local delta = 0
-        if marker.bearing and facing then
-            delta = self:WrapDegrees(facing - marker.bearing)
+        if not OverheadSuppressed(marker) then
+            local delta = 0
+            if marker.bearing and facing then
+                delta = self:WrapDegrees(facing - marker.bearing)
+            end
+            marker.nearbyDelta = delta
+            nearbyOrder[#nearbyOrder + 1] = marker
         end
-        marker.nearbyDelta = delta
-        nearbyOrder[index] = marker
     end
     table.sort(nearbyOrder, NearbyDeltaBefore)
     local count = #nearbyOrder
@@ -1060,7 +1068,7 @@ local function AppendNearbyFading(self, selection)
                 break
             end
         end
-        if not seen and not self:ShouldHideNavigationMarker(marker) then
+        if not seen and not self:ShouldHideNavigationMarker(marker) and not OverheadSuppressed(marker) then
             selection[#selection + 1] = marker
             self.selectionKeys[marker.key] = true
             self.markerSlotsDirty = true
@@ -1074,7 +1082,17 @@ end
 -- Держит выбранную цель на азимуте, если её нет в ближнем ряду.
 local function SyncTrackedNavigation(self, selection, facing, width)
     local target = self.navigationTarget
-    if not target or self:IsNearbyFocus(target) then
+    if not target or self:IsNearbyFocus(target) or OverheadSuppressed(target) then
+        if target and OverheadSuppressed(target) and self.selectionKeys[target.key] then
+            for index = #selection, 1, -1 do
+                if selection[index].key == target.key then
+                    table.remove(selection, index)
+                    break
+                end
+            end
+            self.selectionKeys[target.key] = nil
+            self.markerSlotsDirty = true
+        end
         return
     end
     local x, alpha, delta
@@ -1164,7 +1182,7 @@ function Compass:HoldLeavingMarkers(selection)
             marker
             and not self.selectionKeys[marker.key]
             and not marker.nearbyHoldX
-            and not self:IsNearbyFocus(marker)
+            and (not self:IsNearbyFocus(marker) or OverheadSuppressed(marker))
             and (slot.renderShown or slot.leaving or MarkerFadePlaying(slot))
         then
             local already
@@ -1189,6 +1207,9 @@ end
 -- Сдвигает уже отобранные значки при повороте.
 local function ProjectSelection(self, facing, width)
     for _, marker in ipairs(self.selectedMarkers) do
+        if OverheadSuppressed(marker) then
+            return false
+        end
         if not marker.bearing then
             if not self:IsNearbyFocus(marker) then
                 return false
@@ -1207,6 +1228,9 @@ end
 
 -- Отбирает до двадцати четырёх видимых значков.
 function Compass:SelectMarkers(facing, width, live)
+    if facing then
+        self:RefreshOverheadHidden(facing)
+    end
     local C = self.Constants
     local selection = self.selectedMarkers
     local foci = self:GetNearbyFoci()
@@ -1228,7 +1252,11 @@ function Compass:SelectMarkers(facing, width, live)
             wipe(self.selectionKeys)
             for index = 1, #foci do
                 local focus = foci[index]
-                if not self:ShouldHideNavigationMarker(focus) and not IsNearbyDeferred(self, focus) then
+                if
+                    not self:ShouldHideNavigationMarker(focus)
+                    and not IsNearbyDeferred(self, focus)
+                    and not OverheadSuppressed(focus)
+                then
                     selection[#selection + 1] = focus
                     self.selectionKeys[focus.key] = true
                 end
@@ -1269,7 +1297,7 @@ function Compass:SelectMarkers(facing, width, live)
     self.markerSlotsDirty = true
     local halfView, turnMin, turnMax = self.viewAngle / 2 * (1 - C.EDGE_CLIP_FRACTION), -C.HALF_TURN, C.HALF_TURN
     for _, marker in ipairs(self.bearings) do
-        if marker.bearing and not self:ShouldHideNavigationMarker(marker) then
+        if marker.bearing and not self:ShouldHideNavigationMarker(marker) and not OverheadSuppressed(marker) then
             local x, alpha, delta = self:Project(marker.bearing, facing, self.viewAngle, width, C.EDGE_CLIP_FRACTION)
             turnMin, turnMax = LimitTurn(delta, halfView, turnMin, turnMax)
             if x and alpha > 0 then
@@ -1469,7 +1497,11 @@ function Compass:ApplyArrivalBlend(selection, facing)
         end
         for index = 1, #foci do
             local focus = foci[index]
-            if not self.selectionKeys[focus.key] and not self:ShouldHideNavigationMarker(focus) then
+            if
+                not self.selectionKeys[focus.key]
+                and not self:ShouldHideNavigationMarker(focus)
+                and not OverheadSuppressed(focus)
+            then
                 -- Вне обзора: гасим на месте, не сводим к краю полосы.
                 local held = NearbyVisualX(self, focus)
                 self:QueueNearbyFade(focus)
@@ -1509,7 +1541,12 @@ function Compass:ApplyArrivalBlend(selection, facing)
                 break
             end
         end
-        if not seen and not self:ShouldHideNavigationMarker(focus) and not IsNearbyDeferred(self, focus) then
+        if
+            not seen
+            and not self:ShouldHideNavigationMarker(focus)
+            and not IsNearbyDeferred(self, focus)
+            and not OverheadSuppressed(focus)
+        then
             focus.projectedX = focus.nearbyX or 0
             focus.projectedAlpha = 1
             focus.projectedDelta = focus.nearbyDelta or 0
