@@ -67,6 +67,15 @@ expect(ConsoleMenu:GetPlayerContext() == "precombat", "враждебное су
 Context({ target = neutral, softenemy = {} })
 expect(ConsoleMenu:GetPlayerContext() == "exploring", "нейтральная выбранная цель в ограниченном режиме подготовку не включает")
 
+ConsoleMenuDB.combatPreparation = 3
+Context({ softenemy = hostile })
+expect(ConsoleMenu:GetPlayerContext() == "exploring", "в режиме «Никогда» враждебное существо само подготовку не включает")
+
+local kept = Context({ softenemy = neutral, manualPrecombat = true })
+expect(ConsoleMenu:GetPlayerContext() == "precombat", "в режиме «Никогда» нажатие при существе в фокусе включает подготовку")
+kept.softenemy = {}
+expect(ConsoleMenu:GetPlayerContext() == "exploring", "в режиме «Никогда» пропажа существа снимает ручную подготовку")
+
 local armed = Context({ softenemy = neutral })
 refreshes = 0
 ConsoleMenu:ToggleManualPrecombat()
@@ -179,6 +188,11 @@ edited = nil
 placed = {}
 ApplyMacroSettings()
 expect(edited == nil, "повторная раскладка не переписывает уже верный макрос")
+
+ConsoleMenuDB.combatPreparation = 3
+placed = {}
+ApplyMacroSettings()
+expect(listed(placed, "К бою"), "в режиме «Никогда» макрос тоже ставится на верхнюю лицевую кнопку")
 
 ConsoleMenuDB.combatPreparation = 1
 local emptied = {}

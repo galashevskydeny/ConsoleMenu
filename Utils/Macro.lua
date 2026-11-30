@@ -31,7 +31,7 @@ local function EnsureAllMacros()
     -- Заполняем таблицу в зависимости от включенных страниц панели действий
     if ConsoleMenuDB.actionBarPageExploring == 1 then
         requiredMacros["Порталы"] = macroDefinitions["Порталы"]
-        if ConsoleMenuDB.combatPreparation == 2 then
+        if ConsoleMenuDB.combatPreparation == 2 or ConsoleMenuDB.combatPreparation == 3 then
             requiredMacros["К бою"] = macroDefinitions["К бою"]
         end
     end
@@ -155,7 +155,7 @@ local function ApplyMacroSettings()
     if ConsoleMenuDB.actionBarPageExploring == 1 then
         ConsoleMenu:UpdateQuestUseItemSlot()
         -- Верхняя лицевая кнопка. В режиме «Всегда» остаётся пустой.
-        if ConsoleMenuDB.combatPreparation == 2 then
+        if ConsoleMenuDB.combatPreparation == 2 or ConsoleMenuDB.combatPreparation == 3 then
             SetActionForSlot(26, "macro", "К бою")
         else
             SetActionForSlot(26, "empty", nil)

@@ -81,6 +81,11 @@ function ConsoleMenu:ClearManualPrecombat()
     ClearManualPrecombat(GetPlayerContextData())
 end
 
+-- Истина, если подготовка сама не включается ни на каком существе.
+local function IsPreparationNever()
+    return ConsoleMenuDB and ConsoleMenuDB.combatPreparation == 3
+end
+
 -- Истина, если подготовка сама включается только на враждебных существах.
 local function IsHostilePreparationOnly()
     return ConsoleMenuDB and ConsoleMenuDB.combatPreparation == 2
@@ -88,7 +93,7 @@ end
 
 -- Истина, если на это существо надо включить подготовку к бою.
 local function UnitStartsPreparation(unitInfo)
-    if not unitInfo then
+    if not unitInfo or IsPreparationNever() then
         return false
     end
 
