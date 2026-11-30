@@ -67,18 +67,22 @@ expect(ConsoleMenu:GetPlayerContext() == "precombat", "враждебное су
 Context({ target = neutral, softenemy = {} })
 expect(ConsoleMenu:GetPlayerContext() == "exploring", "нейтральная выбранная цель в ограниченном режиме подготовку не включает")
 
-local armed = Context({})
+local armed = Context({ softenemy = neutral })
 refreshes = 0
 ConsoleMenu:ToggleManualPrecombat()
-expect(armed.manualPrecombat == true, "нажатие без цели включает подготовку")
+expect(armed.manualPrecombat == true, "нажатие при существе в фокусе включает подготовку")
 expect(refreshes == 1, "удачное нажатие перестраивает интерфейс")
 expect(ConsoleMenu:GetPlayerContext() == "precombat", "после нажатия режим становится подготовкой")
-expect(ConsoleMenu:ManualPrecombatHoldsExplorationPage(armed), "ручная подготовка остаётся на странице с макросом")
 
+armed.softenemy = {}
+expect(ConsoleMenu:GetPlayerContext() == "exploring", "когда существо из фокуса пропадает, подготовка заканчивается")
+expect(armed.manualPrecombat == false, "вместе с существом снимается и ручной вход")
+
+armed.softenemy = neutral
+armed.manualPrecombat = true
 ConsoleMenu:ToggleManualPrecombat()
 expect(armed.manualPrecombat == false, "повторное нажатие выключает подготовку до боя")
 expect(ConsoleMenu:GetPlayerContext() == "exploring", "после повторного нажатия возвращается исследование")
-expect(not ConsoleMenu:ManualPrecombatHoldsExplorationPage(armed), "после выключения страница макроса больше не удерживается")
 
 local dead = Context({ alive = false, manualPrecombat = true })
 refreshes = 0

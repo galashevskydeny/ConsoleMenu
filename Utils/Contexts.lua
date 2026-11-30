@@ -116,9 +116,16 @@ local function ManualPrecombatBlocked(contextData)
     return ConsoleMenu:HasWindows()
 end
 
--- Ручная подготовка остаётся на странице исследования, где лежит макрос повторного нажатия.
-function ConsoleMenu:ManualPrecombatHoldsExplorationPage(contextData)
-    return contextData and contextData.manualPrecombat and true or false
+-- Истина, если в фокусе есть существо, которое можно атаковать.
+local function FocusCanBeAttacked(contextData)
+    contextData = contextData or GetPlayerContextData()
+    if not contextData then
+        return false
+    end
+
+    local target = contextData.target or {}
+    local softenemy = contextData.softenemy or {}
+    return target.canAttack == true or softenemy.canAttack == true
 end
 
 -- Возвращает истину, если вне боя есть цель для атаки и персонаж не в доме и не в жилищном районе.
@@ -137,8 +144,12 @@ local function IsPreparingForCombat(contextData)
         return false
     end
 
+    -- Без существа в фокусе ручной вход заканчивается и панель возвращается к исследованию.
     if contextData.manualPrecombat then
-        return true
+        if FocusCanBeAttacked(contextData) then
+            return true
+        end
+        ClearManualPrecombat(contextData)
     end
 
     local target = contextData.target or {}
@@ -502,13 +513,9 @@ local function SwitchActionBarPage()
             SetActionBarPageIfNeeded(1)
         end
     elseif IsPreparingForCombat(contextData) then
-        if ConsoleMenu:ManualPrecombatHoldsExplorationPage(contextData) then
-            SetActionBarPageIfNeeded(3)
-        else
-            local currentPage = C_ActionBar.GetActionBarPage()
-            if currentPage ~= 1 and currentPage ~= 2 then
-                SetActionBarPageIfNeeded(1)
-            end
+        local currentPage = C_ActionBar.GetActionBarPage()
+        if currentPage ~= 1 and currentPage ~= 2 then
+            SetActionBarPageIfNeeded(1)
         end
     elseif contextData.mount == 1 and contextData.inCombat == false then
         SetActionBarPageIfNeeded(4)
@@ -529,9 +536,10 @@ local function SwitchActionBarPage()
 end
 
 -- Заново собирает подсказки и страницу панели команд.
+-- Страница меняется раньше показа: иначе кнопки ещё смотрят в страницу исследования и панель пустая.
 function ConsoleMenu:RefreshPlayerContext()
-    self:ApplyContextUIChanges()
     SwitchActionBarPage()
+    self:ApplyContextUIChanges()
 end
 
 -- Включает или выключает подготовку к бою по нажатию, пока бой не начался.
@@ -592,8 +600,11 @@ local function ApplyExploringKeys()
 
             if actionType and id and command and isUsable then
                 local title = ConsoleMenu:GetSlotTitle(actionType, id, subType, slot)
-                local binding = ConsoleMenu:GetCommandBinding(command, ConsoleMenu:IsGamePadActive())
-                AddKeysItemIfCountAllows(binding, title, count)
+                local showTitle = title ~= "К бою" or FocusCanBeAttacked()
+                if showTitle then
+                    local binding = ConsoleMenu:GetCommandBinding(command, ConsoleMenu:IsGamePadActive())
+                    AddKeysItemIfCountAllows(binding, title, count)
+                end
             end
         end
     end
@@ -724,7 +735,7 @@ local function ApplyCombatKeys(context)
     end
 
     local contextData = GetPlayerContextData()
-    if context == "precombat" and contextData and contextData.manualPrecombat and ConsoleMenu.GetBindingCommandBySlotID then
+    if context == "precombat" and contextData and contextData.manualPrecombat and FocusCanBeAttacked() and ConsoleMenu.GetBindingCommandBySlotID then
         local command = ConsoleMenu:GetBindingCommandBySlotID(26)
         local binding = command and ConsoleMenu:GetCommandBinding(command, ConsoleMenu:IsGamePadActive())
         if binding then
