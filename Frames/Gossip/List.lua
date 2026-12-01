@@ -58,7 +58,7 @@ function Gossip.CreateScrollBox()
 
         text:ClearAllPoints()
         text:SetPoint("LEFT", frame.icon, "RIGHT", Gossip.sectionPadding, lift)
-        text:SetPoint("RIGHT", frame, "RIGHT", -Gossip.sectionPadding, lift)
+        text:SetPoint("RIGHT", frame, "RIGHT", -Gossip.sectionPadding * 8, lift)
 
         if caption then
             caption:ClearAllPoints()
@@ -73,12 +73,8 @@ function Gossip.CreateScrollBox()
 
         if frame.bg then
             frame.bg:ClearAllPoints()
-            frame.bg:SetPoint("TOPLEFT", text, "TOPLEFT", 0, 20)
-            if captionShown then
-                frame.bg:SetPoint("BOTTOMRIGHT", caption, "BOTTOMRIGHT", 0, -20)
-            else
-                frame.bg:SetPoint("BOTTOMRIGHT", text, "BOTTOMRIGHT", 0, -20)
-            end
+            frame.bg:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 8)
+            frame.bg:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, -8)
         end
     end
 
@@ -379,9 +375,16 @@ function Gossip.CreateScrollBox()
         frame.optionData = data
 
         if not frame.bg then
-            frame.bg = frame:CreateTexture(nil, "BACKGROUND")
+            -- Тень на списке, а не на строке: строка обрезает всё, что выходит за её край.
+            frame.bg = ScrollBox:CreateTexture(nil, "BACKGROUND")
             frame.bg:SetAtlas("Garr_BuildingInfoShadow")
             frame.bg:Hide()
+            frame:HookScript("OnHide", function()
+                frame.bg:Hide()
+            end)
+        end
+        if frame.SetClipsChildren then
+            frame:SetClipsChildren(false)
         end
 
         PlaceOptionText(frame)

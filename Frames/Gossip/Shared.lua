@@ -15,7 +15,7 @@ Gossip.itemFontSize = 20
 -- Размер второстепенной подписи под пунктом разговора, как у «Поблизости» на компасе.
 Gossip.captionFontSize = 15
 -- Зазор между основной надписью и подписью.
-Gossip.captionGap = 4
+Gossip.captionGap = 6
 -- Кремовый цвет и прозрачность подписи, как у линии компаса.
 Gossip.captionColor = { r = 0xF3 / 255, g = 0xE8 / 255, b = 0xA1 / 255 }
 Gossip.captionAlpha = 0.6
