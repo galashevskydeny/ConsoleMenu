@@ -83,12 +83,12 @@ function Subtitle.IsNpcDialogueEvent(event)
         or event == "QUEST_GREETING"
 end
 
--- Возвращает текст, который можно передать в элемент интерфейса.
+-- Возвращает текст для показа и не даёт служебным словам остаться в конце строки.
 function Subtitle.GetSafeDisplayText(value)
     if Subtitle.IsSecret(value) then
         return value
     end
-    return value or ""
+    return ConsoleMenu.LineBreak.Glue(value or "")
 end
 
 -- Обрезает название игрового мира у имени отправителя, если значение доступно аддону.
