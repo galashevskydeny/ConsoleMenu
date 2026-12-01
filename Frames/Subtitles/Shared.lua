@@ -61,14 +61,14 @@ local cyrillicUpperMap = {
     ["э"] = "Э", ["ю"] = "Ю", ["я"] = "Я",
 }
 
--- Проверяет, что значение скрыто клиентом.
+-- Проверяет, что значение скрыто клиентом. Сравнение до этой проверки недопустимо.
 function Subtitle.IsSecret(value)
-    return value ~= nil and issecretvalue(value)
+    return issecretvalue and issecretvalue(value) or false
 end
 
 -- Возвращает длину строки в символах, а не в байтах.
 function Subtitle.GetTextLength(str)
-    if not str or Subtitle.IsSecret(str) then
+    if Subtitle.IsSecret(str) or not str then
         return 0
     end
     return strlenutf8(str)
@@ -84,11 +84,15 @@ function Subtitle.IsNpcDialogueEvent(event)
 end
 
 -- Возвращает текст для показа и не даёт служебным словам остаться в конце строки.
+-- Скрытую клиентом строку возвращает как есть: её нельзя изменять.
 function Subtitle.GetSafeDisplayText(value)
     if Subtitle.IsSecret(value) then
         return value
     end
-    return ConsoleMenu.LineBreak.Glue(value or "")
+    if not value or value == "" then
+        return value or ""
+    end
+    return ConsoleMenu.LineBreak.Glue(value)
 end
 
 -- Обрезает название игрового мира у имени отправителя, если значение доступно аддону.

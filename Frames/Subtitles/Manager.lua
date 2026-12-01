@@ -74,7 +74,7 @@ local function PeekDialogueTextLen(event)
     elseif event == "GOSSIP_SHOW" then
         text = C_GossipInfo.GetText()
     end
-    if not text or Subtitle.IsSecret(text) then
+    if Subtitle.IsSecret(text) or not text then
         return -1
     end
     return #text

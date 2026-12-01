@@ -202,9 +202,13 @@ function ConsoleMenu:SubtitleFrameUpdate(subtitle)
             frame.Emotion:SetText(Subtitle.GetSafeDisplayText(current.text))
             frame.Emotion:Show()
 
-            local width = frame.Emotion:GetStringWidth()
-            local height = frame.Emotion:GetStringHeight()
-            Subtitle.SetBackgroundSizeFromContent(frame, width, height)
+            if Subtitle.IsSecret(current.text) then
+                Subtitle.SetBackgroundSizeFromContent(frame, Subtitle.frameWidth, Subtitle.frameHeight)
+            else
+                local width = frame.Emotion:GetStringWidth()
+                local height = frame.Emotion:GetStringHeight()
+                Subtitle.SetBackgroundSizeFromContent(frame, width, height)
+            end
 
             frame.Background:ClearAllPoints()
             frame.Background:SetPoint("CENTER", frame.Emotion, "CENTER", 0, 0)
@@ -215,17 +219,20 @@ function ConsoleMenu:SubtitleFrameUpdate(subtitle)
             frame.Speaker:SetText(Subtitle.GetSafeDisplayText(current.sender))
             frame.Speaker:Show()
 
-            local speakerH = frame.Speaker:GetStringHeight()
-
             frame.Subtitle:SetText(Subtitle.GetSafeDisplayText(current.text))
             frame.Subtitle:Show()
 
-            local subW = frame.Subtitle:GetStringWidth()
-            local subH = frame.Subtitle:GetStringHeight()
-            if Subtitle.IsSecret(speakerH) or Subtitle.IsSecret(subW) or Subtitle.IsSecret(subH) then
+            if Subtitle.IsSecret(current.sender) or Subtitle.IsSecret(current.text) then
                 Subtitle.SetBackgroundSizeFromContent(frame, Subtitle.frameWidth, Subtitle.frameHeight)
             else
-                Subtitle.SetBackgroundSizeFromContent(frame, subW, speakerH + subH)
+                local speakerH = frame.Speaker:GetStringHeight()
+                local subW = frame.Subtitle:GetStringWidth()
+                local subH = frame.Subtitle:GetStringHeight()
+                if Subtitle.IsSecret(speakerH) or Subtitle.IsSecret(subW) or Subtitle.IsSecret(subH) then
+                    Subtitle.SetBackgroundSizeFromContent(frame, Subtitle.frameWidth, Subtitle.frameHeight)
+                else
+                    Subtitle.SetBackgroundSizeFromContent(frame, subW, speakerH + subH)
+                end
             end
 
             frame.Background:ClearAllPoints()

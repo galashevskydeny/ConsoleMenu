@@ -183,7 +183,11 @@ local function CharBytes(text, index)
 end
 
 -- Ставит неразрывный пробел после предлога, частицы или местоимения.
+-- Скрытую клиентом строку не читает и не изменяет.
 function LineBreak.Glue(text)
+    if issecretvalue and issecretvalue(text) then
+        return text
+    end
     if not text or text == "" then
         return text
     end

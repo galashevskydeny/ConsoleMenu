@@ -257,7 +257,7 @@ end
 
 -- Разбивает текст на строки показа с учётом длины, ремарок и заглавной буквы.
 function Subtitle.SplitTextIntoLines(text)
-    if not text or text == "" or Subtitle.IsSecret(text) then
+    if Subtitle.IsSecret(text) or not text or text == "" then
         return {}
     end
 
