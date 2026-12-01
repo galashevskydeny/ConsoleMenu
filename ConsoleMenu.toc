@@ -8,6 +8,7 @@
 ConsoleMenu.lua
 Utils/ErrorLog.lua
 Utils/SettingsHelper.lua
+Utils/LineBreak.lua
 Options.lua
 
 Assets/Assets.lua

@@ -143,134 +143,6 @@ local function NormalizeSpaces(text)
     return strtrim(text)
 end
 
--- Неразрывный пробел: на нём строка не переносится.
-local NO_BREAK_SPACE = "\194\160"
-
--- Предлоги. Длинные стоят раньше коротких, чтобы «во» не сошлось с «в».
-local PREPOSITIONS = {
-    "напротив", "вопреки", "посреди", "сквозь", "вместо", "внутри",
-    "вокруг", "против", "спустя", "между", "перед", "кроме", "вдоль",
-    "после", "сверх", "около", "возле", "через", "среди", "подо",
-    "мимо", "ради", "близ", "изо", "обо", "ото", "без", "для", "над",
-    "под", "при", "про", "вне", "во", "ко", "со", "об", "до", "за",
-    "из", "на", "от", "по", "у", "о", "к", "с", "в", "не",
-}
-
--- Строчная буква для сравнения предлога без оглядки на заглавную.
-local function LowerCyrillic(text)
-    local parts = {}
-    local index = 1
-    while index <= #text do
-        local lead = text:byte(index)
-        local nextByte = text:byte(index + 1)
-        if lead == 0xD0 and nextByte then
-            if nextByte == 0x81 then
-                parts[#parts + 1] = "\209\145"
-            elseif nextByte >= 0x90 and nextByte <= 0x9F then
-                parts[#parts + 1] = string.char(0xD0, nextByte + 0x20)
-            elseif nextByte >= 0xA0 and nextByte <= 0xAF then
-                parts[#parts + 1] = string.char(0xD1, nextByte - 0x20)
-            else
-                parts[#parts + 1] = text:sub(index, index + 1)
-            end
-            index = index + 2
-        elseif lead == 0xD1 and nextByte then
-            parts[#parts + 1] = text:sub(index, index + 1)
-            index = index + 2
-        else
-            local char = text:sub(index, index)
-            parts[#parts + 1] = char:lower()
-            index = index + 1
-        end
-    end
-    return table.concat(parts)
-end
-
--- Буква перед позицией: предлог не вырезается из середины слова.
-local function PreviousIsLetter(text, index)
-    if index <= 1 then
-        return false
-    end
-    local previous = text:byte(index - 1)
-    if (previous >= 65 and previous <= 90) or (previous >= 97 and previous <= 122) then
-        return true
-    end
-    if index >= 3 then
-        local lead = text:byte(index - 2)
-        if (lead == 0xD0 or lead == 0xD1) and previous >= 0x80 then
-            return true
-        end
-    end
-    return false
-end
-
--- После пробела есть слово, число или метка склонения.
-local function StartsWord(text, index)
-    local lead = text:byte(index)
-    if not lead or lead == 32 then
-        return false
-    end
-    if lead == 124 or (lead >= 48 and lead <= 57) then
-        return true
-    end
-    if (lead >= 65 and lead <= 90) or (lead >= 97 and lead <= 122) then
-        return true
-    end
-    local nextByte = text:byte(index + 1)
-    if lead == 0xD0 and nextByte and (nextByte == 0x81 or (nextByte >= 0x90 and nextByte <= 0xBF)) then
-        return true
-    end
-    if lead == 0xD1 and nextByte and (nextByte == 0x91 or (nextByte >= 0x80 and nextByte <= 0x8F)) then
-        return true
-    end
-    return false
-end
-
--- Сколько байт занимает знак в этой позиции.
-local function CharBytes(text, index)
-    local lead = text:byte(index)
-    if lead and lead >= 0xD0 and lead <= 0xD1 and text:byte(index + 1) then
-        return 2
-    end
-    return 1
-end
-
--- Ставит неразрывный пробел после предлога, чтобы он не оставался в конце строки.
-local function GluePrepositions(text)
-    if not text or text == "" then
-        return text
-    end
-
-    local parts = {}
-    local index = 1
-    local length = #text
-    while index <= length do
-        local glued = false
-        if not PreviousIsLetter(text, index) then
-            for prepIndex = 1, #PREPOSITIONS do
-                local prep = PREPOSITIONS[prepIndex]
-                local prepLength = #prep
-                if LowerCyrillic(text:sub(index, index + prepLength - 1)) == prep
-                    and text:byte(index + prepLength) == 32
-                    and StartsWord(text, index + prepLength + 1)
-                then
-                    parts[#parts + 1] = text:sub(index, index + prepLength - 1)
-                    parts[#parts + 1] = NO_BREAK_SPACE
-                    index = index + prepLength + 1
-                    glued = true
-                    break
-                end
-            end
-        end
-        if not glued then
-            local size = CharBytes(text, index)
-            parts[#parts + 1] = text:sub(index, index + size - 1)
-            index = index + size
-        end
-    end
-    return table.concat(parts)
-end
-
 -- Убирает точку в конце надписи. Многоточие остаётся целиком.
 local function StripTrailingPeriod(text)
     local body = text:match("^(.*[^.])%.$")
@@ -305,13 +177,13 @@ function Gossip.SplitOptionCaption(text)
 
     local startPos, endPos = FindCaptionSpan(plain)
     if not startPos then
-        return GluePrepositions(StripTrailingPeriod(plain)), nil
+        return ConsoleMenu.LineBreak.Glue(StripTrailingPeriod(plain)), nil
     end
 
     local caption = NormalizeSpaces(plain:sub(startPos + 1, endPos - 1))
-    local name = GluePrepositions(StripTrailingPeriod(NormalizeSpaces(plain:sub(1, startPos - 1) .. plain:sub(endPos + 1))))
+    local name = ConsoleMenu.LineBreak.Glue(StripTrailingPeriod(NormalizeSpaces(plain:sub(1, startPos - 1) .. plain:sub(endPos + 1))))
     if caption == "" or name == "" then
-        return GluePrepositions(StripTrailingPeriod(plain)), nil
+        return ConsoleMenu.LineBreak.Glue(StripTrailingPeriod(plain)), nil
     end
 
     return name, caption
