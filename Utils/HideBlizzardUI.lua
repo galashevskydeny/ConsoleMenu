@@ -1,28 +1,48 @@
 local ConsoleMenu = _G.ConsoleMenu
 
--- Отключает основную панель действий (MainMenuBar)
+-- Скрытая рамка: стандартная панель заклинаний переезжает сюда и больше не показывается.
+local actionBarHider
+-- Ждёт конца боя, потому что пересадку защищённой панели нельзя делать в бою.
+local actionBarHideWaiter
+
+-- Прячет панель через её собственное базовое скрытие и уносит с экрана.
+local function HideActionBarFrame(frame)
+    if not frame then
+        return
+    end
+    if not actionBarHider then
+        actionBarHider = CreateFrame("Frame")
+        actionBarHider:Hide()
+    end
+    if frame.HideBase then
+        frame:HideBase()
+    else
+        frame:Hide()
+    end
+    frame:SetParent(actionBarHider)
+end
+
+-- Прячет стандартную панель заклинаний целиком, не трогая её кнопки.
 local function DisableActionBar()
-    if MainActionBar then
-        MainActionBar:SetAlpha(0)
+    if InCombatLockdown and InCombatLockdown() then
+        if not actionBarHideWaiter then
+            actionBarHideWaiter = CreateFrame("Frame")
+            actionBarHideWaiter:SetScript("OnEvent", function(self)
+                self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+                DisableActionBar()
+            end)
+        end
+        actionBarHideWaiter:RegisterEvent("PLAYER_REGEN_ENABLED")
+        return
     end
 
-    if MainMenuBar then
-        MainMenuBar:SetAlpha(0)
-    end
+    HideActionBarFrame(MainActionBar)
+    HideActionBarFrame(MainMenuBar)
 
-    for i = 1, 12 do
-        if not _G['ActionButton' .. i] then return end
-        _G['ActionButton' .. i]:Hide()
-        _G['ActionButton' .. i]:UnregisterAllEvents()
-        _G['ActionButton' .. i]:SetAttribute('statehidden', true)
-    end
-
-    -- Скрытие стандартных кнопок выключает проверку дальности, возвращаем её панели.
+    -- Скрытая стандартная панель больше не сообщает о дальности. Для своей панели проверку включаем снова.
     if ConsoleMenu.ActionBar and ConsoleMenu.ActionBar.EnableAllRangeChecks then
         RunNextFrame(ConsoleMenu.ActionBar.EnableAllRangeChecks)
     end
-
-
 end
 
 local function DisableStatusTrackingBarManager()
