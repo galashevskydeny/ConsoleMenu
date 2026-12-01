@@ -3,9 +3,10 @@
 ## Notes: Добавляет консольное меню в игру.
 ## Author: Ден Галашевский
 ## Version: 1.0
-## SavedVariables: ConsoleMenuDB
+## SavedVariables: ConsoleMenuDB, ConsoleMenuErrorLog
 
 ConsoleMenu.lua
+Utils/ErrorLog.lua
 Utils/SettingsHelper.lua
 Options.lua
 
@@ -22,7 +23,6 @@ BlizzardFrames/TokenFrame.lua
 BlizzardFrames/QuestFrame.lua
 BlizzardFrames/GossipFrame.lua
 BlizzardFrames/PVEFrame.lua
-BlizzardFrames/WorldMapFrame.lua
 Frames/Nameplates/Shared.lua
 Frames/Nameplates/Health.lua
 Frames/Nameplates/Cast.lua
