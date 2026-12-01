@@ -259,14 +259,14 @@ function Gossip.CreateScrollBox()
 
         DataProvider:Insert({
             type = "acceptQuest",
-            name = "Я этим займусь.",
+            name = "Я этим займусь",
             questID = questID,
         })
 
         if C_QuestLog.IsQuestFlaggedCompletedOnAccount(questID) then
             DataProvider:Insert({
                 type = "completedAccountQuest",
-                name = "Кажется мой отряд уже выполнял это задание.",
+                name = "Кажется мой отряд уже выполнял это задание",
             })
         end
 
@@ -288,7 +288,7 @@ function Gossip.CreateScrollBox()
 
         DataProvider:Insert({
             type = "reputationBack",
-            name = "Давай поговорим о чем-то другом.",
+            name = "Давай поговорим о чем-то другом",
             reputationName = reputationName,
         })
 
