@@ -78,6 +78,29 @@ local function StripClientMarkup(text)
     return text
 end
 
+-- Скобки сразу после метки склонения принадлежат падежу, а не подписи.
+local function IsDeclensionParen(text, openPos)
+    local prefix = text:sub(1, openPos - 1)
+    return prefix:find("|3%-%d+%s*$") ~= nil
+end
+
+-- Последняя пара круглых скобок, кроме скобок склонения.
+local function FindCaptionSpan(text)
+    local startPos, endPos
+    local searchFrom = 1
+    while true do
+        local foundStart, foundEnd = text:find("%b()", searchFrom)
+        if not foundStart then
+            break
+        end
+        if not IsDeclensionParen(text, foundStart) then
+            startPos, endPos = foundStart, foundEnd
+        end
+        searchFrom = foundEnd + 1
+    end
+    return startPos, endPos
+end
+
 -- Пробелы, которые обычная обрезка не снимает. Из-за них строка начинается правее.
 local UNICODE_SPACES = {
     "\194\160",
@@ -140,13 +163,13 @@ function Gossip.SplitOptionCaption(text)
         return text, nil
     end
 
-    local name, caption, tail = plain:match("^(.*)%(([^%)]*)%)(.*)$")
-    if not name then
+    local startPos, endPos = FindCaptionSpan(plain)
+    if not startPos then
         return StripTrailingPeriod(plain), nil
     end
 
-    caption = NormalizeSpaces(caption)
-    name = StripTrailingPeriod(NormalizeSpaces(name .. tail))
+    local caption = NormalizeSpaces(plain:sub(startPos + 1, endPos - 1))
+    local name = StripTrailingPeriod(NormalizeSpaces(plain:sub(1, startPos - 1) .. plain:sub(endPos + 1)))
     if caption == "" or name == "" then
         return StripTrailingPeriod(plain), nil
     end
