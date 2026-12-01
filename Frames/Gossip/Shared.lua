@@ -84,21 +84,33 @@ local function IsDeclensionParen(text, openPos)
     return prefix:find("|3%-%d+%s*$") ~= nil
 end
 
--- Последняя пара круглых скобок, кроме скобок склонения.
+-- Последняя пара круглых или квадратных скобок, кроме скобок склонения.
 local function FindCaptionSpan(text)
-    local startPos, endPos
-    local searchFrom = 1
-    while true do
-        local foundStart, foundEnd = text:find("%b()", searchFrom)
-        if not foundStart then
-            break
+    local function LastSpan(pattern, skipDeclension)
+        local startPos, endPos
+        local searchFrom = 1
+        while true do
+            local foundStart, foundEnd = text:find(pattern, searchFrom)
+            if not foundStart then
+                break
+            end
+            if not skipDeclension or not IsDeclensionParen(text, foundStart) then
+                startPos, endPos = foundStart, foundEnd
+            end
+            searchFrom = foundEnd + 1
         end
-        if not IsDeclensionParen(text, foundStart) then
-            startPos, endPos = foundStart, foundEnd
-        end
-        searchFrom = foundEnd + 1
+        return startPos, endPos
     end
-    return startPos, endPos
+
+    local roundStart, roundEnd = LastSpan("%b()", true)
+    local squareStart, squareEnd = LastSpan("%b[]", false)
+    if not roundStart then
+        return squareStart, squareEnd
+    end
+    if not squareStart or roundStart > squareStart then
+        return roundStart, roundEnd
+    end
+    return squareStart, squareEnd
 end
 
 -- Пробелы, которые обычная обрезка не снимает. Из-за них строка начинается правее.
@@ -141,7 +153,7 @@ local PREPOSITIONS = {
     "после", "сверх", "около", "возле", "через", "среди", "подо",
     "мимо", "ради", "близ", "изо", "обо", "ото", "без", "для", "над",
     "под", "при", "про", "вне", "во", "ко", "со", "об", "до", "за",
-    "из", "на", "от", "по", "у", "о", "к", "с", "в",
+    "из", "на", "от", "по", "у", "о", "к", "с", "в", "не",
 }
 
 -- Строчная буква для сравнения предлога без оглядки на заглавную.
@@ -277,7 +289,7 @@ local function PlainOptionText(text)
     return NormalizeSpaces(plain)
 end
 
--- Последние круглые скобки становятся подписью, остальной текст — надписью.
+-- Последние круглые или квадратные скобки становятся подписью, остальной текст — надписью.
 function Gossip.SplitOptionCaption(text)
     if type(text) ~= "string" or text == "" then
         return text, nil
