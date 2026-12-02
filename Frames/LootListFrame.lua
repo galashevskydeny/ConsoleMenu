@@ -94,6 +94,62 @@ local function IsSecretValue(value)
     return value ~= nil and issecretvalue and issecretvalue(value)
 end
 
+-- Номер валюты торговца
+local tradersTenderCurrencyID = 2032
+
+-- Собирает название, значок и качество, если валюту можно показать
+local function ReadCurrencyPresentation(currencyID)
+    if not currencyID or IsSecretValue(currencyID) then
+        return nil
+    end
+
+    if ConsoleMenu.IgnoredCurrencies and ConsoleMenu.IgnoredCurrencies[currencyID] then
+        return nil
+    end
+
+    local info = C_CurrencyInfo.GetCurrencyInfo(currencyID)
+    if info and info.isTypeUnused then
+        return nil
+    end
+
+    local name = info and info.name
+    if name and not IsSecretValue(name) and string.find(name, "[DNT]", 1, true) then
+        return nil
+    end
+
+    if not name or name == "" or IsSecretValue(name) then
+        if not C_CurrencyInfo.GetBasicCurrencyInfo then
+            return nil
+        end
+        info = C_CurrencyInfo.GetBasicCurrencyInfo(currencyID)
+        name = info and info.name
+    end
+
+    if not info or not name or name == "" or IsSecretValue(name) then
+        return nil
+    end
+
+    if info.isTypeUnused or string.find(name, "[DNT]", 1, true) then
+        return nil
+    end
+
+    local quality = info.quality
+    if quality == nil or IsSecretValue(quality) then
+        quality = 0
+    end
+
+    local texture = info.iconFileID or info.icon
+    if texture ~= nil and IsSecretValue(texture) then
+        texture = nil
+    end
+
+    return {
+        itemName = name,
+        itemQuality = quality,
+        itemTexture = texture,
+    }
+end
+
 -- Целое количество не меньше единицы; скрытое или пустое значение остаётся неизвестным
 local function NormalizeLootQuantity(quantity)
     if quantity == nil or IsSecretValue(quantity) then
@@ -112,6 +168,11 @@ end
 local function IsSameLootIdentity(left, right)
     if not left or not right then
         return false
+    end
+
+    -- Валюта совпадает только по своему номеру и не считается тем же предметом
+    if left.currencyID or right.currencyID then
+        return left.currencyID ~= nil and left.currencyID == right.currencyID
     end
 
     if left.itemID and right.itemID then
@@ -1148,6 +1209,15 @@ ApplyLootItemContents = function(frame, item)
         return
     end
 
+    if item.isCurrency and item.currencyID and not item.itemTexture then
+        local presentation = ReadCurrencyPresentation(item.currencyID)
+        if presentation then
+            item.itemName = presentation.itemName or item.itemName
+            item.itemQuality = presentation.itemQuality or item.itemQuality
+            item.itemTexture = presentation.itemTexture
+        end
+    end
+
     local itemName = item.itemName or UNKNOWN
     local itemQuality = item.itemQuality or 0
     local quantity = item.quantity
@@ -1173,39 +1243,18 @@ ApplyLootItemContents = function(frame, item)
     if colorCode and itemQuality >= 3 then
         text = colorCode .. text .. "|r"
     end
-    if quantity and not IsSecretValue(quantity) and quantity > 1 then
+    -- У валюты количество видно всегда, у предмета — только если штук больше одной
+    if quantity and not IsSecretValue(quantity) and quantity > 0 and (item.isCurrency or quantity > 1) then
         text = text .. " x" .. quantity
     end
 
     frame.Text:SetText(text)
 end
 
--- Функция для обновления фрейма предмета
-local function UpdateItemFrame(frame, item)
-    if not item then return end
-
-    ApplyLootItemContents(frame, item)
-
-    RestoreItemLevel(frame)
-    frame.startTime = item.startTime
-    frame.addSequence = item.addSequence
-    frame.sortOrder = nil
-    frame.departingItem = nil
-    frame.lootItem = item
-    -- Новая строка: значок вырастает, имя выезжает следом
-    frame.enterFromLeft = true
+-- Через время показа убирает строку; повторный вызов начинает отсчёт заново
+local function ScheduleLootItemHide(frame, item)
     frame.displayToken = (frame.displayToken or 0) + 1
     local displayToken = frame.displayToken
-
-    -- Добавляем в список отображаемых
-    table.insert(ConsoleMenuFrame.LootListFrame.DisplayedItems, item)
-
-    -- Удаляем из очереди на отображение
-    for i = #ConsoleMenuFrame.LootListFrame.Queue, 1, -1 do
-        if ConsoleMenuFrame.LootListFrame.Queue[i] == item then
-            table.remove(ConsoleMenuFrame.LootListFrame.Queue, i)
-        end
-    end
 
     C_Timer.After(duration, function()
         -- Таймер с прошлого показа не должен трогать уже скрытую или заменённую строку
@@ -1237,7 +1286,34 @@ local function UpdateItemFrame(frame, item)
         UpdateListItemsTitle()
         ReanchorLootListBackground()
     end)
+end
 
+-- Функция для обновления фрейма предмета
+local function UpdateItemFrame(frame, item)
+    if not item then return end
+
+    ApplyLootItemContents(frame, item)
+
+    RestoreItemLevel(frame)
+    frame.startTime = item.startTime
+    frame.addSequence = item.addSequence
+    frame.sortOrder = nil
+    frame.departingItem = nil
+    frame.lootItem = item
+    -- Новая строка: значок вырастает, имя выезжает следом
+    frame.enterFromLeft = true
+
+    -- Добавляем в список отображаемых
+    table.insert(ConsoleMenuFrame.LootListFrame.DisplayedItems, item)
+
+    -- Удаляем из очереди на отображение
+    for i = #ConsoleMenuFrame.LootListFrame.Queue, 1, -1 do
+        if ConsoleMenuFrame.LootListFrame.Queue[i] == item then
+            table.remove(ConsoleMenuFrame.LootListFrame.Queue, i)
+        end
+    end
+
+    ScheduleLootItemHide(frame, item)
 end
 
 -- Скрывает видимый список при входе в бой обычным уходом; очередь не показанной добычи сохраняется
@@ -1356,10 +1432,205 @@ UpdateLootList = function()
 
 end
 
--- Функция для инициализации LootList
+-- Ищет уже показанную или уходящую строку этой валюты
+local function FindShownCurrency(currencyID)
+    local lootFrame = ConsoleMenuFrame and ConsoleMenuFrame.LootListFrame
+    if not lootFrame or not currencyID then
+        return nil
+    end
+
+    local displayed = lootFrame.DisplayedItems
+    if displayed then
+        for i = 1, #displayed do
+            local item = displayed[i]
+            if item.currencyID == currencyID then
+                return item
+            end
+        end
+    end
+
+    if lootFrame.Items then
+        for i = 1, maxItemsCount do
+            local itemFrame = lootFrame.Items["Item" .. i]
+            local departing = itemFrame and itemFrame.departingItem
+            if departing and departing.currencyID == currencyID then
+                return departing
+            end
+        end
+    end
+
+    return nil
+end
+
+-- Ищет строку, на которой сейчас рисуется эта запись
+local function FindCurrencyFrame(item)
+    local lootFrame = ConsoleMenuFrame and ConsoleMenuFrame.LootListFrame
+    if not lootFrame or not lootFrame.Items or not item then
+        return nil
+    end
+
+    for i = 1, maxItemsCount do
+        local itemFrame = lootFrame.Items["Item" .. i]
+        if itemFrame and (itemFrame.lootItem == item or itemFrame.departingItem == item) then
+            return itemFrame
+        end
+    end
+
+    return nil
+end
+
+-- Забирает из очереди уже накопленное количество этой валюты
+local function TakeQueuedCurrencyAmount(currencyID)
+    local lootFrame = ConsoleMenuFrame and ConsoleMenuFrame.LootListFrame
+    local queue = lootFrame and lootFrame.Queue
+    if not queue then
+        return 0
+    end
+
+    local amount = 0
+    for i = #queue, 1, -1 do
+        local item = queue[i]
+        if item.currencyID == currencyID then
+            amount = amount + (item.quantity or 0)
+            table.remove(queue, i)
+        end
+    end
+
+    return amount
+end
+
+-- Кладёт получение в очередь или дополняет уже ожидающую ту же валюту
+local function EnqueueCurrency(currencyID, amount, presentation)
+    local lootFrame = ConsoleMenuFrame and ConsoleMenuFrame.LootListFrame
+    if not lootFrame or not lootFrame.Queue or not presentation then
+        return
+    end
+
+    local queue = lootFrame.Queue
+    for i = 1, #queue do
+        local item = queue[i]
+        if item.currencyID == currencyID then
+            item.quantity = (item.quantity or 0) + amount
+            item.startTime = GetTime()
+            item.itemName = presentation.itemName or item.itemName
+            item.itemQuality = presentation.itemQuality or item.itemQuality or 0
+            if presentation.itemTexture then
+                item.itemTexture = presentation.itemTexture
+            end
+            return
+        end
+    end
+
+    lootFrame.nextAddSequence = (lootFrame.nextAddSequence or 0) + 1
+    table.insert(queue, {
+        currencyID = currencyID,
+        isCurrency = true,
+        quantity = amount,
+        itemName = presentation.itemName,
+        itemQuality = presentation.itemQuality or 0,
+        itemTexture = presentation.itemTexture,
+        startTime = GetTime(),
+        addSequence = lootFrame.nextAddSequence,
+    })
+end
+
+-- Дополняет уже видимую валюту и заново отсчитывает время её показа
+local function RefreshCurrencyRow(frame, item)
+    local wasLeaving = frame.departingItem == item or frame.pendingHide or frame.contentMode == "out"
+
+    ApplyLootItemContents(frame, item)
+
+    if wasLeaving then
+        StopContent(frame)
+        frame.pendingHide = nil
+        frame.departingItem = nil
+        frame.lootItem = item
+        frame.enterFromLeft = nil
+        frame.startTime = item.startTime
+        frame.addSequence = item.addSequence
+        RestoreItemLevel(frame)
+        ResetContentVisuals(frame, false)
+        frame:Show()
+        frame:SetAlpha(1)
+
+        local displayed = ConsoleMenuFrame.LootListFrame.DisplayedItems
+        local listed = false
+        for i = 1, #displayed do
+            if displayed[i] == item then
+                listed = true
+                break
+            end
+        end
+        if not listed then
+            table.insert(displayed, item)
+        end
+
+        UpdateListItemsPoints()
+        UpdateListItemsTitle()
+        ReanchorLootListBackground()
+    end
+
+    ScheduleLootItemHide(frame, item)
+end
+
+-- Ставит полученную валюту в список или дополняет уже показанную строку
+local function AddCurrencyGain(currencyID, amount)
+    if amount == nil or IsSecretValue(amount) then
+        return
+    end
+
+    local number = tonumber(amount)
+    if not number then
+        return
+    end
+
+    amount = math.floor(number)
+    if amount < 1 then
+        return
+    end
+
+    local presentation = ReadCurrencyPresentation(currencyID)
+    if not presentation then
+        return
+    end
+
+    -- В бою не рисуем строку: новое количество дождётся конца боя вместе с добычей
+    if InCombatLockdown() then
+        EnqueueCurrency(currencyID, amount, presentation)
+        return
+    end
+
+    local shown = FindShownCurrency(currencyID)
+    if shown then
+        local queued = TakeQueuedCurrencyAmount(currencyID)
+        shown.quantity = (shown.quantity or 0) + amount + queued
+        shown.startTime = GetTime()
+        shown.itemName = presentation.itemName or shown.itemName
+        shown.itemQuality = presentation.itemQuality or shown.itemQuality or 0
+        if presentation.itemTexture then
+            shown.itemTexture = presentation.itemTexture
+        end
+
+        local frame = FindCurrencyFrame(shown)
+        if frame then
+            RefreshCurrencyRow(frame, shown)
+        end
+        return
+    end
+
+    EnqueueCurrency(currencyID, amount, presentation)
+    UpdateLootList()
+end
+
+-- Функция для инициализации списка добычи
 function ConsoleMenu:SetLootList()
 
-    if ConsoleMenuDB.lootFrameStyle == 1 then return end
+    -- Список нужен и для добычи, и для строк полученной валюты
+    local showLoot = ConsoleMenuDB.lootFrameStyle ~= 1
+    local showCurrency = ConsoleMenuDB.currencyDisplayUpdateStyle ~= 1
+    if not showLoot and not showCurrency then
+        return
+    end
 
 
     if not ConsoleMenuFrame.LootListFrame then
@@ -1529,17 +1800,26 @@ function ConsoleMenu:SetLootList()
         end
     end
 
-    frame:RegisterEvent("LOOT_OPENED")
-    frame:RegisterEvent("LOOT_READY")
-    frame:RegisterEvent("LOOT_SLOT_CHANGED")
-    frame:RegisterEvent("LOOT_SLOT_CLEARED")
-    frame:RegisterEvent("LOOT_CLOSED")
-    frame:RegisterEvent("LOOT_ITEM_ROLL_WON")
-    ConsoleMenu:RegisterFrameEvent(frame, "TRADE_SKILL_ITEM_CRAFTED_RESULT")
-    frame:RegisterEvent("QUEST_LOOT_RECEIVED")
-    frame:RegisterEvent("SHOW_LOOT_TOAST")
+    -- События окна добычи только когда включён обновлённый список
+    if showLoot then
+        frame:RegisterEvent("LOOT_OPENED")
+        frame:RegisterEvent("LOOT_READY")
+        frame:RegisterEvent("LOOT_SLOT_CHANGED")
+        frame:RegisterEvent("LOOT_SLOT_CLEARED")
+        frame:RegisterEvent("LOOT_CLOSED")
+        frame:RegisterEvent("LOOT_ITEM_ROLL_WON")
+        ConsoleMenu:RegisterFrameEvent(frame, "TRADE_SKILL_ITEM_CRAFTED_RESULT")
+        frame:RegisterEvent("QUEST_LOOT_RECEIVED")
+        frame:RegisterEvent("SHOW_LOOT_TOAST")
+    end
+
     frame:RegisterEvent("PLAYER_REGEN_ENABLED")
     frame:RegisterEvent("PLAYER_REGEN_DISABLED")
+
+    if showCurrency then
+        frame:RegisterEvent("CURRENCY_DISPLAY_UPDATE")
+        ConsoleMenu:RegisterFrameEvent(frame, "PERKS_PROGRAM_CURRENCY_AWARDED")
+    end
 
     local function OnLootListEvent(self, event, ...)
         if event == "PLAYER_REGEN_DISABLED" then
@@ -1594,6 +1874,14 @@ function ConsoleMenu:SetLootList()
             end
 
             AddItemFromLink(itemLink, quantity)
+            return
+        elseif event == "CURRENCY_DISPLAY_UPDATE" then
+            local currencyID, _, quantityChange = ...
+            AddCurrencyGain(currencyID, quantityChange)
+            return
+        elseif event == "PERKS_PROGRAM_CURRENCY_AWARDED" then
+            local value = ...
+            AddCurrencyGain(tradersTenderCurrencyID, value)
             return
         end
 

@@ -63,7 +63,7 @@ local hudSettingsBuffsAndDebuffs = {
 -- Оповещения
 local hudSettingsNotifications = {
     { name = "Название области", variable = "zoneTextFrameStyle", default = 1, tooltip = "Управляет отображением фрейма текста зоны (ZoneTextFrame).", options = hudUpdateDropdownOptions },
-    { name = "Получение валюты", variable = "currencyDisplayUpdateStyle", default = 1, tooltip = "Управляет отображением уведомлений о получении валюты.", options = hudUpdateDropdownOptions },
+    { name = "Получение валюты", variable = "currencyDisplayUpdateStyle", default = 1, tooltip = "Управляет отображением полученной валюты в списке добычи.", options = hudUpdateDropdownOptions },
     { name = "Получение почты", variable = "mailDisplayUpdateStyle", default = 1, tooltip = "Управляет отображением уведомлений о получении почты.", options = hudUpdateDropdownOptions },
     { name = "Предупреждения", variable = "alertFrameStyle", default = 1, tooltip = "Управляет отображением фрейма предупреждений (AlertFrame).", options = hudUpdateDropdownOptions },
     { name = "Ошибки", variable = "errorsFrameStyle", default = 1, tooltip = "Управляет отображением фрейма ошибок интерфейса (UIErrorsFrame).", options = hudUpdateDropdownOptions },
@@ -197,11 +197,15 @@ local shadowSettings = {
     },
 }
 
+-- Когда звучит голос локального задания: всегда, только на земле или никогда.
+local localQuestVoiceOptions = { "Всегда", "Только на земле", "Никогда" }
+
 -- Настройки заданий
 local questSettings = {
     { name = "Переключение активного задания", variable = "questSuperTrackEnable", default = 2, tooltip = "Автоматическое переключение активного задания (Super Track).", options = toggleOptions },
     { name = "Внимание на локальные задания", variable = "questFocusLocalQuests", default = 2, tooltip = "Автоматически выбирать локальные задания при вхождении в область их выполнения с последующим возвратом предыдущего задания (если оно было выбрано).", options = toggleOptions },
     { name = "Внимание на главе сюжета", variable = "questLineFocus", default = 2, tooltip = "Автоматически выбирать задания из той же цепочки, что и текущее активное задание (если оно было выбрано).", options = toggleOptions },
+    { name = "Озвучка локальных заданий", variable = "localQuestVoice", default = 1, tooltip = "«Всегда» оставляет голос локальных заданий. «Только на земле» оставляет его на земле и выключает в воздухе. «Никогда» выключает голос. Субтитры этой реплики пропадают вместе с голосом.", options = localQuestVoiceOptions },
 }
 
 -- Используем библиотеку SettingsHelper

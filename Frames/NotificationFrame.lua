@@ -12,9 +12,6 @@ local delay = 0.5
 local fallbackLootDisplayDuration = 6
 local fallbackLootAnimationDuration = 0.24
 
--- Номер валюты торговца за золото
-local tradersTenderCurrencyID = 2032
-
 -- Ключ подавления повторных уведомлений о почте
 local mailDeduplicationKey = "UPDATE_PENDING_MAIL"
 
@@ -34,8 +31,6 @@ local NotificationEventPriority = {
 
     CHAT_MSG_MONEY = 3,
     CHAT_MSG_COMBAT_FACTION_CHANGE = 3,
-    CURRENCY_DISPLAY_UPDATE = 3,
-    PERKS_PROGRAM_CURRENCY_AWARDED = 3,
     UPDATE_PENDING_MAIL = 2,
 
     ZONE_CHANGED_NEW_AREA = 2,
@@ -57,27 +52,25 @@ local NotificationDuration = {
     UI_INFO_MESSAGE = 5,
 }
 
--- События получения золота и валюты
+-- Событие получения золота
 local CurrencyNotificationEvents = {
     CHAT_MSG_MONEY = true,
-    CURRENCY_DISPLAY_UPDATE = true,
-    PERKS_PROGRAM_CURRENCY_AWARDED = true,
 }
 
 -- Срок подавления повторного названия одной и той же области
 local deduplicationDuration = 45
 
--- Определяет уведомление о получении золота или валюты
+-- Определяет уведомление о получении золота
 local function IsCurrencyNotification(event)
     return CurrencyNotificationEvents[event]
 end
 
--- Золото и валюту в бою не показываем: оставляем в очереди до конца боя
+-- Золото в бою не показываем: оставляем в очереди до конца боя
 local function IsCurrencyDeferredInCombat(event)
     return IsCurrencyNotification(event) and InCombatLockdown()
 end
 
--- Список добычи уже на экране, валюту нужно показать сразу
+-- Список добычи уже на экране, золото нужно показать сразу
 local function ShouldShowCurrencyWithLootList(event)
     return IsCurrencyNotification(event)
         and not InCombatLockdown()
@@ -249,37 +242,6 @@ local function ParseZoneExploredMessage(messageType, message)
     return zoneText, caption
 end
 
--- Собирает текст о получении валюты в том же виде, что и список добычи
-local function FormatCurrencyReceived(name, amount)
-    local quantity = math.floor(amount)
-    if quantity > 1 then
-        -- Неразрывный пробел удерживает количество рядом с названием и не даёт переносу склеить их
-        return name .. "\194\160x" .. quantity
-    end
-    return name
-end
-
--- Отсекает служебные и запрещённые валюты
-local function IsIgnoredCurrency(currencyID)
-    if not currencyID or IsSecret(currencyID) then
-        return true
-    end
-    if ConsoleMenu.IgnoredCurrencies and ConsoleMenu.IgnoredCurrencies[currencyID] then
-        return true
-    end
-    local info = C_CurrencyInfo.GetCurrencyInfo(currencyID)
-    if not info or not info.name or info.name == "" or IsSecret(info.name) then
-        return true
-    end
-    if info.isTypeUnused then
-        return true
-    end
-    if info.name:find("[DNT]", 1, true) then
-        return true
-    end
-    return false
-end
-
 -- Удаляет записи, чей срок ожидания в очереди уже вышел
 local function RemoveExpiredNotifications()
     if not ConsoleMenu.Notifications then
@@ -399,60 +361,6 @@ local function GetGroupedNotification(notification)
         end)
         notification.value = sum
         notification.text = previousText .. sum .. nextText
-        return notification
-
-    elseif notification.event == "CURRENCY_DISPLAY_UPDATE" then
-        local identifier = notification.identifier
-        if not identifier then
-            RemoveMatchingNotifications(function(entry)
-                return entry == notification
-            end)
-            return nil
-        end
-
-        local sum = 0
-        RemoveMatchingNotifications(function(entry)
-            if entry.event == notification.event and entry.identifier == identifier then
-                sum = sum + (entry.value or 0)
-                return true
-            end
-            return false
-        end)
-        if sum <= 0 then
-            return nil
-        end
-
-        local info = C_CurrencyInfo.GetCurrencyInfo(identifier)
-        if not info or not info.name or info.name == "" or IsSecret(info.name) then
-            return nil
-        end
-
-        notification.value = sum
-        notification.text = FormatCurrencyReceived(info.name, sum)
-        return notification
-
-    elseif notification.event == "PERKS_PROGRAM_CURRENCY_AWARDED" then
-        local identifier = notification.identifier or tradersTenderCurrencyID
-        local sum = 0
-        RemoveMatchingNotifications(function(entry)
-            if entry.event == notification.event and (entry.identifier or tradersTenderCurrencyID) == identifier then
-                sum = sum + (entry.value or 0)
-                return true
-            end
-            return false
-        end)
-        if sum <= 0 then
-            return nil
-        end
-
-        local info = C_CurrencyInfo.GetBasicCurrencyInfo(identifier)
-        if not info or not info.name or info.name == "" or IsSecret(info.name) then
-            return nil
-        end
-
-        notification.value = sum
-        notification.identifier = identifier
-        notification.text = FormatCurrencyReceived(info.name, sum)
         return notification
 
     elseif notification.event == "UPDATE_PENDING_MAIL" then
@@ -622,7 +530,7 @@ local function ApplyNotificationContent(notification)
 
     local event = notification.event
     local isZone = IsZoneChangeEvent(event) or (event == "UI_INFO_MESSAGE" and IsZoneExploredMessage(notification.identifier))
-    -- Для валюты перенос только по пробелам, иначе количество прилипает к названию
+    -- Для золота перенос только по пробелам, иначе сумма прилипает к соседним словам
     frame.Text:SetNonSpaceWrap(not IsCurrencyNotification(event))
     if isZone then
         frame.Text:SetFont("Fonts\\FRIZQT___CYR.TTF", titleFontSize, "")
@@ -802,7 +710,7 @@ function ConsoleMenu:NotificationFrameUpdate()
         end
     else
         ClearCommitment()
-        -- В бою золото и валюта остаются в очереди: рамку не трогаем, если она уже скрыта
+        -- В бою золото остаётся в очереди: рамку не трогаем, если она уже скрыта
         if InCombatLockdown() and not frame:IsShown() and not IsFadingOut(frame) then
             return
         end
@@ -817,7 +725,7 @@ function ConsoleMenu:NotificationFrameUpdate()
     end
 end
 
--- Возвращает золото и валюту в очередь и скрывает рамку на время боя
+-- Возвращает золото в очередь и скрывает рамку на время боя
 local function DeferCurrencyForCombat()
     if not committedNotification or not IsCurrencyNotification(committedNotification.event) then
         return
@@ -841,7 +749,7 @@ local function DeferCurrencyForCombat()
     end)
 end
 
--- Показывает ожидающее золото или валюту вместе со списком добычи
+-- Показывает ожидающее золото вместе со списком добычи
 function ConsoleMenu:OnLootListAppeared()
     if InCombatLockdown() then
         return
@@ -918,8 +826,6 @@ function ConsoleMenu:SetNotificationFrame()
 
     frame:RegisterEvent("CHAT_MSG_MONEY")
     frame:RegisterEvent("CHAT_MSG_COMBAT_FACTION_CHANGE")
-    frame:RegisterEvent("CURRENCY_DISPLAY_UPDATE")
-    ConsoleMenu:RegisterFrameEvent(frame, "PERKS_PROGRAM_CURRENCY_AWARDED")
     frame:RegisterEvent("UPDATE_PENDING_MAIL")
 
     frame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
@@ -958,28 +864,6 @@ function ConsoleMenu:SetNotificationFrame()
             end
 
             ConsoleMenu:AddNotification(event, errorMessage)
-
-        elseif event == "CURRENCY_DISPLAY_UPDATE" then
-
-            -- Если выбран стандартный стиль оповещений о получении валюты
-            if ConsoleMenuDB.currencyDisplayUpdateStyle == 1 then return end
-
-            local currencyID, _, quantityChange = ...
-            if IsIgnoredCurrency(currencyID) then return end
-            if not quantityChange or IsSecret(quantityChange) then return end
-
-            if quantityChange > 0 then
-                ConsoleMenu:AddNotification(event, nil, nil, currencyID, quantityChange)
-            end
-
-        elseif event == "PERKS_PROGRAM_CURRENCY_AWARDED" then
-
-            -- Если выбран стандартный стиль оповещений о получении валюты
-            if ConsoleMenuDB.currencyDisplayUpdateStyle == 1 then return end
-
-            local value = ...
-            if not value or IsSecret(value) then return end
-            ConsoleMenu:AddNotification(event, nil, nil, tradersTenderCurrencyID, value)
 
         elseif event == "UPDATE_PENDING_MAIL" then
 

@@ -106,4 +106,5 @@ Utils/KeyBindings.lua
 Utils/SuperTrackManager.lua
 Utils/Waypoint.lua
 Utils/QuestUseItem.lua
+Utils/LocalQuestVoice.lua
 Utils/Macro.lua

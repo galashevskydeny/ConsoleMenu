@@ -113,6 +113,13 @@ local function OnSubtitleEvent(_, event, ...)
     then
         -- В бою текст и имя могут быть скрыты клиентом; их всё равно нужно показать в субтитрах.
         local message, sender = ...
+        local monsterSpeech = event == "CHAT_MSG_MONSTER_SAY"
+            or event == "CHAT_MSG_MONSTER_YELL"
+            or event == "CHAT_MSG_MONSTER_WHISPER"
+            or event == "CHAT_MSG_MONSTER_EMOTE"
+        if monsterSpeech and ConsoleMenu.ShouldSkipLocalQuestSubtitle and ConsoleMenu:ShouldSkipLocalQuestSubtitle(message) then
+            return
+        end
         ConsoleMenu:AddSubtitles(event, message, sender)
     elseif event == "GOSSIP_SHOW" then
         if ConsoleMenu.Gossip and ConsoleMenu.Gossip.ShouldSkipForTaxi and ConsoleMenu.Gossip.ShouldSkipForTaxi() then

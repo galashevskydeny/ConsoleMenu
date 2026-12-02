@@ -117,6 +117,7 @@ local function Initialize()
     ConsoleMenu:InitStopCastingBindingFrame()
     
     ConsoleMenu.InitializeOptions()
+    ConsoleMenu:InitializeLocalQuestVoice()
     ConsoleMenu:InitializeSuperTrackManager()
     ConsoleMenu:InitializeNameplate()
     ConsoleMenu:InitializeCameraControl()
